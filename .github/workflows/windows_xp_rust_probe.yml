@@ -407,29 +407,15 @@ jobs:
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            {
-              echo '### MinGW32 Newsboat build diagnostics'
-              grep -E '(^|: )(fatal error:|error:)|undefined reference' "$log_file" | sort -u | head -n 80 | sed 's/^/- /'
-              echo '#### Preprocessed tokenizer declaration context'
-              preprocessed="$(cygpath -u "$RUNNER_TEMP")/configcontainer.ii"
-              g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>/dev/null || true
-              grep -n -B 12 -A 5 'tokenize(const std::string& str' "$preprocessed" | head -n 80 | sed 's/^/- /' || true
-              echo '#### Namespace tokens preceding the tokenizer declaration'
-              declaration_line=$(grep -n -m 1 'tokenize(const std::string& str' "$preprocessed" | cut -d: -f1)
-              if [ -n "$declaration_line" ]; then
-                sed -n "$((declaration_line > 120 ? declaration_line - 120 : 1)),${declaration_line}p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|^#define utils|^#undef utils' | tail -n 30 | sed 's/^/- /'
-              fi
-              g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -dM -E src/configcontainer.cpp 2>/dev/null | grep -E '^#define utils([[:space:]]|$)' | sed 's/^/- /' || true
-              {
-                echo '--- namespace diagnostic excerpt ---'
-                grep -n -B 12 -A 5 'tokenize(const std::string& str' "$preprocessed" | head -n 30 || true
-                echo '--- namespace/macro state ---'
-                if [ -n "$declaration_line" ]; then
-                  sed -n "$((declaration_line > 120 ? declaration_line - 120 : 1)),${declaration_line}p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|^#define utils|^#undef utils' | tail -n 30 || true
-                fi
-                g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -dM -E src/configcontainer.cpp 2>/dev/null | grep -E '^#define utils([[:space:]]|$)' || true
-              } >> "$log_file"
-            } >> "$GITHUB_STEP_SUMMARY"
+            preprocessed="$(cygpath -u "$RUNNER_TEMP")/configcontainer.ii"
+            g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>/dev/null || true
+            utils_macro=$(g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -dM -E src/configcontainer.cpp 2>/dev/null | grep -E '^#define utils([[:space:]]|$)' | tr '\n' ' ')
+            echo "::error title=MinGW tokenizer macro diagnostic::${utils_macro:-no utils macro defined}"
+            declaration_line=$(grep -n -m 1 'tokenize(const std::string& str' "$preprocessed" | cut -d: -f1)
+            if [ -n "$declaration_line" ]; then
+              namespace_excerpt=$(sed -n "$((declaration_line > 120 ? declaration_line - 120 : 1)),${declaration_line}p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|^#define utils|^#undef utils' | tail -n 30 | tr '\n' ' ')
+              echo "::error title=MinGW tokenizer namespace excerpt::${namespace_excerpt:-no namespace transitions in excerpt}"
+            fi
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=MinGW32 Newsboat build::$escaped"
