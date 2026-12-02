@@ -268,7 +268,7 @@ jobs:
       - name: Install the 32-bit MinGW dependencies
         run: |
           set +e
-          output="$(pacman -Sy --needed --noconfirm git make mingw-w64-i686-binutils mingw-w64-i686-crt mingw-w64-i686-gcc mingw-w64-i686-headers mingw-w64-i686-libgomp mingw-w64-i686-libstdc++ mingw-w64-i686-libwinpthread mingw-w64-i686-winpthreads mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-json-c mingw-w64-i686-libiconv mingw-w64-i686-libxml2 mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 2>&1)"
+          output="$(pacman -Sy --needed --noconfirm git make mingw-w64-i686-binutils mingw-w64-i686-crt mingw-w64-i686-gcc mingw-w64-i686-headers mingw-w64-i686-libgomp mingw-w64-i686-libstdc++ mingw-w64-i686-libwinpthread mingw-w64-i686-winpthreads mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-libiconv mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 cmake ninja 2>&1)"
           status=$?
           printf '%s\n' "$output"
           if [ "$status" -ne 0 ]; then
@@ -292,6 +292,35 @@ jobs:
 
       - name: Add Cargo to the MSYS2 path
         run: echo "$(cygpath -u "$CARGO_HOME")/bin" >> "$GITHUB_PATH"
+
+      - name: Build the x86 libxml2 and json-c dependencies
+        run: |
+          deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+          mkdir -p "$deps_dir"
+          git clone --depth 1 --branch v2.14.6 https://github.com/GNOME/libxml2.git "$deps_dir/libxml2"
+          cmake -S "$deps_dir/libxml2" -B "$deps_dir/libxml2-build" -G Ninja \
+            -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe \
+            -DCMAKE_INSTALL_PREFIX=/mingw32 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLIBXML2_WITH_ICONV=ON \
+            -DLIBXML2_WITH_ZLIB=ON \
+            -DLIBXML2_WITH_LZMA=OFF \
+            -DLIBXML2_WITH_PYTHON=OFF \
+            -DLIBXML2_WITH_TESTS=OFF \
+            -DLIBXML2_WITH_MODULES=OFF
+          cmake --build "$deps_dir/libxml2-build" --parallel 2
+          cmake --install "$deps_dir/libxml2-build"
+
+          git clone --depth 1 --branch json-c-0.19-20260627 https://github.com/json-c/json-c.git "$deps_dir/json-c"
+          cmake -S "$deps_dir/json-c" -B "$deps_dir/json-c-build" -G Ninja \
+            -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe \
+            -DCMAKE_INSTALL_PREFIX=/mingw32 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_TESTING=OFF
+          cmake --build "$deps_dir/json-c-build" --parallel 2
+          cmake --install "$deps_dir/json-c-build"
 
       - name: Build STFL against the MinGW32 ncurses port
         run: |
