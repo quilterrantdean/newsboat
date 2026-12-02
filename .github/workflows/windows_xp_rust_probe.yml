@@ -139,12 +139,22 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "First compiler errors:"
             $errors = $log | Select-String -Pattern "(?i)error(\[E\d+\])?:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
             if ($errors) {
-              foreach ($errorLine in $errors) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine" }
+              foreach ($errorLine in $errors) {
+                Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine"
+                $escaped = ([string]$errorLine).Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+                Write-Output "::warning title=Windows Rust porting audit::$escaped"
+              }
             } else {
               Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- No Rust diagnostic lines found; inspect the step log for build-script or dependency failures."
+              $tail = $log | Select-Object -Last 20
+              foreach ($line in $tail) {
+                $escaped = ([string]$line).Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+                Write-Output "::warning title=Windows Rust porting audit::$escaped"
+              }
             }
           } else {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat passes cargo check for i686-pc-windows-msvc."
+            Write-Output "::notice title=Windows Rust porting audit::libnewsboat passes cargo check for i686-pc-windows-msvc."
           }
           exit 0
