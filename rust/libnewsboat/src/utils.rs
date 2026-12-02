@@ -1104,11 +1104,6 @@ pub fn locale_to_utf8(text: &[u8]) -> String {
 
 
 #[cfg(windows)]
-pub fn translit(tocode: &str, _fromcode: &str) -> String {
-    tocode.to_owned()
-}
-
-#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     #[link_name = "GetACP"]
