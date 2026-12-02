@@ -262,7 +262,7 @@ jobs:
         with:
           msystem: MINGW32
           path-type: inherit
-          update: true
+          update: false
           suppress-deprecation-warnings: msystem-mingw32
           install: >-
             base-devel
