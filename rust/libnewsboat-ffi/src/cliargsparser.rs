@@ -80,7 +80,7 @@ fn create(argv: Vec<bridged::BytesVec>) -> Box<CliArgsParser> {
             #[cfg(unix)]
             return OsString::from_vec(arg_bytes.data);
             #[cfg(windows)]
-            OsString::from(String::from_utf8_lossy(&arg_bytes.data).into_owned())
+            OsString::from(libnewsboat::utils::locale_to_utf8(&arg_bytes.data))
         })
         .collect();
     Box::new(CliArgsParser(cliargsparser::CliArgsParser::new(

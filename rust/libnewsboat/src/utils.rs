@@ -1109,35 +1109,137 @@ pub fn translit(tocode: &str, _fromcode: &str) -> String {
 }
 
 #[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    #[link_name = "GetACP"]
+    fn get_acp() -> u32;
+    #[link_name = "MultiByteToWideChar"]
+    fn multi_byte_to_wide_char(
+        code_page: u32,
+        flags: u32,
+        input: *const u8,
+        input_len: i32,
+        output: *mut u16,
+        output_len: i32,
+    ) -> i32;
+    #[link_name = "WideCharToMultiByte"]
+    fn wide_char_to_multi_byte(
+        code_page: u32,
+        flags: u32,
+        input: *const u16,
+        input_len: i32,
+        output: *mut u8,
+        output_len: i32,
+        default_char: *const u8,
+        used_default_char: *mut i32,
+    ) -> i32;
+}
+
+#[cfg(windows)]
+fn windows_codepage_to_utf8(text: &[u8]) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let input_len = i32::try_from(text.len()).unwrap_or(i32::MAX);
+    let code_page = unsafe { get_acp() };
+    let wide_len = unsafe {
+        multi_byte_to_wide_char(code_page, 0, text.as_ptr(), input_len, std::ptr::null_mut(), 0)
+    };
+    if wide_len <= 0 {
+        return String::from_utf8_lossy(text).into_owned();
+    }
+    let mut wide = vec![0u16; wide_len as usize];
+    let converted_len = unsafe {
+        multi_byte_to_wide_char(
+            code_page,
+            0,
+            text.as_ptr(),
+            input_len,
+            wide.as_mut_ptr(),
+            wide_len,
+        )
+    };
+    if converted_len <= 0 {
+        return String::from_utf8_lossy(text).into_owned();
+    }
+    String::from_utf16_lossy(&wide[..converted_len as usize])
+}
+
+#[cfg(windows)]
+fn windows_utf8_to_codepage(text: &str) -> Vec<u8> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    let input_len = i32::try_from(wide.len()).unwrap_or(i32::MAX);
+    let code_page = unsafe { get_acp() };
+    let output_len = unsafe {
+        wide_char_to_multi_byte(
+            code_page,
+            0,
+            wide.as_ptr(),
+            input_len,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if output_len <= 0 {
+        return text.as_bytes().to_vec();
+    }
+    let mut output = vec![0u8; output_len as usize];
+    let converted_len = unsafe {
+        wide_char_to_multi_byte(
+            code_page,
+            0,
+            wide.as_ptr(),
+            input_len,
+            output.as_mut_ptr(),
+            output_len,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if converted_len <= 0 {
+        return text.as_bytes().to_vec();
+    }
+    output.truncate(converted_len as usize);
+    output
+}
+
+#[cfg(windows)]
+pub fn translit(tocode: &str, _fromcode: &str) -> String {
+    tocode.to_owned()
+}
+
+#[cfg(windows)]
 pub fn convert_text(text: &[u8], tocode: &str, fromcode: &str) -> Vec<u8> {
-    if tocode.eq_ignore_ascii_case(fromcode) || tocode.eq_ignore_ascii_case("utf-8") {
-        if fromcode.eq_ignore_ascii_case("utf-8") {
-            return String::from_utf8_lossy(text).into_owned().into_bytes();
-        }
-        return text.to_vec();
+    let from_is_utf8 = fromcode.eq_ignore_ascii_case("utf-8");
+    let to_is_utf8 = tocode.eq_ignore_ascii_case("utf-8");
+    match (from_is_utf8, to_is_utf8) {
+        (true, true) => String::from_utf8_lossy(text).into_owned().into_bytes(),
+        (false, true) => windows_codepage_to_utf8(text).into_bytes(),
+        (true, false) => windows_utf8_to_codepage(&String::from_utf8_lossy(text)),
+        (false, false) if fromcode.eq_ignore_ascii_case(tocode) => text.to_vec(),
+        // XP's system ANSI codepage is the only non-UTF-8 locale encoding supported here.
+        (false, false) => windows_utf8_to_codepage(&windows_codepage_to_utf8(text)),
     }
-    if fromcode.eq_ignore_ascii_case("utf-8") {
-        return String::from_utf8_lossy(text)
-            .chars()
-            .map(|ch| if ch.is_ascii() { ch as u8 } else { b'?' })
-            .collect();
-    }
-    text.to_vec()
 }
 
 #[cfg(windows)]
 fn get_locale_encoding() -> String {
-    "UTF-8".to_owned()
+    "ACP".to_owned()
 }
 
 #[cfg(windows)]
 pub fn utf8_to_locale(text: &str) -> Vec<u8> {
-    text.as_bytes().to_vec()
+    windows_utf8_to_codepage(text)
 }
 
 #[cfg(windows)]
 pub fn locale_to_utf8(text: &[u8]) -> String {
-    String::from_utf8_lossy(text).into_owned()
+    windows_codepage_to_utf8(text)
 }
 
 /// Parses a string in the form `author@example.com (Example Author)`

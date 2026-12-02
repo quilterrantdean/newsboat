@@ -44,7 +44,7 @@ fn create(filepath: Vec<u8>) -> Box<PathBuf> {
     #[cfg(unix)]
     let filepath = std::path::PathBuf::from(OsStrExt::from_bytes(&filepath));
     #[cfg(windows)]
-    let filepath = std::path::PathBuf::from(String::from_utf8_lossy(&filepath).as_ref());
+    let filepath = std::path::PathBuf::from(libnewsboat::utils::locale_to_utf8(&filepath));
     Box::new(PathBuf(filepath))
 }
 
@@ -64,7 +64,7 @@ fn into_bytes(filepath: &PathBuf) -> Vec<u8> {
     #[cfg(unix)]
     return filepath.0.as_os_str().as_bytes().to_owned();
     #[cfg(windows)]
-    filepath.0.to_string_lossy().into_owned().into_bytes()
+    libnewsboat::utils::utf8_to_locale(&filepath.0.to_string_lossy())
 }
 
 fn display(filepath: &PathBuf) -> String {
@@ -89,7 +89,7 @@ fn set_extension(filepath: &mut PathBuf, extension: Vec<u8>) -> bool {
     #[cfg(windows)]
     filepath
         .0
-        .set_extension(String::from_utf8_lossy(&extension).as_ref())
+        .set_extension(libnewsboat::utils::locale_to_utf8(&extension))
 }
 
 fn add_extension(filepath: &mut PathBuf, extension: Vec<u8>) -> bool {
