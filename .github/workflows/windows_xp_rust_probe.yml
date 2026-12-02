@@ -14,6 +14,7 @@ on:
       - rust/**
       - contrib/windows-xp-rust-probe/**
       - contrib/windows-xp-staticlib-probe/**
+      - contrib/windows-xp-mingw32/**
 
 permissions:
   contents: read
@@ -349,8 +350,13 @@ jobs:
           (
             set -e
             stfl_dir="$(cygpath -u "$RUNNER_TEMP")/stfl"
+            wcwidth_header="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/wcwidth.h"
+            wcwidth_source="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/wcwidth.c"
             git clone --depth 1 https://github.com/newsboat/stfl.git "$stfl_dir"
-            CFLAGS="-D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1" make -C "$stfl_dir" libstfl.a
+            CFLAGS="-D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1 -include $wcwidth_header" make -C "$stfl_dir" libstfl.a
+            gcc -D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1 -I/mingw32/include -c "$wcwidth_source" -o "$stfl_dir/wcwidth.o"
+            ar rcs "$stfl_dir/libstfl.a" "$stfl_dir/wcwidth.o"
+            ranlib "$stfl_dir/libstfl.a"
             make -C "$stfl_dir" stfl.pc prefix=/mingw32
             install -Dm644 "$stfl_dir/libstfl.a" /mingw32/lib/libstfl.a
             install -Dm644 "$stfl_dir/stfl.h" /mingw32/include/stfl.h
