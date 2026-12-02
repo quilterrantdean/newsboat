@@ -413,7 +413,13 @@ jobs:
               echo '#### Preprocessed tokenizer declaration context'
               preprocessed="$(cygpath -u "$RUNNER_TEMP")/configcontainer.ii"
               g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>/dev/null || true
-              grep -n -B 6 -A 4 'tokenize(const std::string& str' "$preprocessed" | head -n 40 | sed 's/^/- /' || true
+              grep -n -B 12 -A 5 'tokenize(const std::string& str' "$preprocessed" | head -n 80 | sed 's/^/- /' || true
+              echo '#### Namespace tokens preceding the tokenizer declaration'
+              declaration_line=$(grep -n -m 1 'tokenize(const std::string& str' "$preprocessed" | cut -d: -f1)
+              if [ -n "$declaration_line" ]; then
+                sed -n "$((declaration_line > 120 ? declaration_line - 120 : 1)),${declaration_line}p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|^#define utils|^#undef utils' | tail -n 30 | sed 's/^/- /'
+              fi
+              g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -dM -E src/configcontainer.cpp 2>/dev/null | grep -E '^#define utils([[:space:]]|$)' | sed 's/^/- /' || true
             } >> "$GITHUB_STEP_SUMMARY"
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
