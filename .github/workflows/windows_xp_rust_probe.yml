@@ -8,6 +8,9 @@ on:
       - Cargo.lock
       - Cargo.toml
       - Makefile
+      - include/**
+      - src/**
+      - rss/**
       - rust/**
       - contrib/windows-xp-rust-probe/**
       - contrib/windows-xp-staticlib-probe/**
@@ -260,6 +263,7 @@ jobs:
           msystem: MINGW32
           path-type: inherit
           update: true
+          suppress-deprecation-warnings: msystem-mingw32
           install: >-
             base-devel
             git
