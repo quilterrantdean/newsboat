@@ -408,13 +408,14 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             preprocessed="$(cygpath -u "$RUNNER_TEMP")/configcontainer.ii"
-            g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>/dev/null || true
-            utils_macro=$(g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -dM -E src/configcontainer.cpp 2>/dev/null | grep -E '^#define utils([[:space:]]|$)' | tr '\n' ' ')
-            echo "::error title=MinGW tokenizer macro diagnostic::${utils_macro:-no utils macro defined}"
-            declaration_line=$(grep -n -m 1 'tokenize(const std::string& str' "$preprocessed" | cut -d: -f1)
+            g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -Irss -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>"$preprocessed.err" || true
+            declaration_line=$(grep -n -m 1 -F 'tokenize(' "$preprocessed" | cut -d: -f1)
             if [ -n "$declaration_line" ]; then
-              namespace_excerpt=$(sed -n "$((declaration_line > 120 ? declaration_line - 120 : 1)),${declaration_line}p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|^#define utils|^#undef utils' | tail -n 30 | tr '\n' ' ')
-              echo "::error title=MinGW tokenizer namespace excerpt::${namespace_excerpt:-no namespace transitions in excerpt}"
+              namespace_excerpt=$(sed -n "$((declaration_line > 80 ? declaration_line - 80 : 1)),$((declaration_line + 3))p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|tokenize' | tail -n 30 | tr '\n' ' ')
+              echo "::error title=MinGW tokenizer namespace excerpt::$namespace_excerpt"
+            else
+              preprocessor_error=$(head -n 2 "$preprocessed.err" | tr '\n' ' ')
+              echo "::error title=MinGW preprocessor diagnostic::no declaration in output (${preprocessor_error:-preprocessed file is empty})"
             fi
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
