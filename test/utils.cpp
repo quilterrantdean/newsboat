@@ -23,6 +23,16 @@
 
 using namespace newsboat;
 
+TEST_CASE("contains_case_insensitive() finds substrings ignoring case", "[utils]")
+{
+	REQUIRE(utils::contains_case_insensitive("Newsboat", "news"));
+	REQUIRE(utils::contains_case_insensitive("newsboat", "BOAT"));
+	REQUIRE_FALSE(utils::contains_case_insensitive("newsboat", "ship"));
+	REQUIRE(utils::contains_case_insensitive("", ""));
+	REQUIRE(utils::contains_case_insensitive("newsboat", ""));
+	REQUIRE_FALSE(utils::contains_case_insensitive("", "news"));
+}
+
 TEST_CASE("tokenize() extracts tokens separated by given delimiters", "[utils]")
 {
 	std::vector<std::string> tokens;

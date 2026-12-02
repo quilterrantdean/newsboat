@@ -1,5 +1,6 @@
 #include "utils.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cinttypes>
 #include <cstdio>
@@ -44,6 +45,18 @@ GCRY_THREAD_OPTION_PTHREAD_IMPL;
 using HTTPMethod = newsboat::utils::HTTPMethod;
 
 namespace newsboat {
+
+bool utils::contains_case_insensitive(std::string_view text,
+	std::string_view needle)
+{
+	if (needle.empty()) {
+		return true;
+	}
+	return std::search(text.begin(), text.end(), needle.begin(), needle.end(),
+		[](unsigned char left, unsigned char right) {
+			return std::tolower(left) == std::tolower(right);
+		}) != text.end();
+}
 
 bool utils::contains_control_characters(std::string_view str)
 {

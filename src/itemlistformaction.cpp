@@ -1196,15 +1196,15 @@ void ItemListFormAction::goto_item(const std::string& title)
 
 	const unsigned int curpos = list.get_position();
 	for (unsigned int i = curpos + 1; i < visible_items.size(); ++i) {
-		if (strcasestr(visible_items[i].first->title().c_str(),
-				title.c_str()) != nullptr) {
+		if (utils::contains_case_insensitive(
+			visible_items[i].first->title(), title)) {
 			list.set_position(i);
 			return;
 		}
 	}
 	for (unsigned int i = 0; i <= curpos; ++i) {
-		if (strcasestr(visible_items[i].first->title().c_str(),
-				title.c_str()) != nullptr) {
+		if (utils::contains_case_insensitive(
+			visible_items[i].first->title(), title)) {
 			list.set_position(i);
 			return;
 		}

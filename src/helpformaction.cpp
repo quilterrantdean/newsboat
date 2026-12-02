@@ -80,21 +80,21 @@ void HelpFormAction::prepare()
 
 		const auto should_bind_be_visible = [&](const HelpBindInfo& bind) {
 			return !apply_search
-				|| strcasestr(bind.key_sequence.c_str(), searchphrase.c_str()) != nullptr
-				|| strcasestr(bind.op_name.value_or("").c_str(), searchphrase.c_str()) != nullptr
-				|| strcasestr(bind.description.c_str(), searchphrase.c_str()) != nullptr;
+				|| utils::contains_case_insensitive(bind.key_sequence, searchphrase)
+				|| utils::contains_case_insensitive(bind.op_name.value_or(""), searchphrase)
+				|| utils::contains_case_insensitive(bind.description, searchphrase);
 		};
 
 		const auto should_unused_be_visible = [&](const UnboundAction& unbound) {
 			return !apply_search
-				|| strcasestr(unbound.op_name.c_str(), searchphrase.c_str()) != nullptr
-				|| strcasestr(unbound.description.c_str(), searchphrase.c_str()) != nullptr;
+				|| utils::contains_case_insensitive(unbound.op_name, searchphrase)
+				|| utils::contains_case_insensitive(unbound.description, searchphrase);
 		};
 
 		const auto should_macro_be_visible = [&](const HelpMacroInfo& macro) {
 			return !apply_search
-				|| strcasestr(macro.key_sequence.c_str(), searchphrase.c_str()) != nullptr
-				|| strcasestr(macro.description.c_str(), searchphrase.c_str()) != nullptr;
+				|| utils::contains_case_insensitive(macro.key_sequence, searchphrase)
+				|| utils::contains_case_insensitive(macro.description, searchphrase);
 		};
 
 		const auto apply_highlights = [&](const std::string& line) {
