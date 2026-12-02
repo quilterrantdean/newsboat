@@ -236,3 +236,87 @@ jobs:
             Write-Output "::notice title=Production Windows static-library audit::The release build of libnewsboat-ffi produced its Windows x86 static library."
           }
           exit $process.ExitCode
+
+  mingw32-native-build:
+    name: Newsboat MinGW32 application build (diagnostic)
+    runs-on: windows-2022
+    continue-on-error: true
+    env:
+      CARGO_TARGET_I686_PC_WINDOWS_GNU_RUSTFLAGS: -C target-cpu=prescott -C target-feature=+crt-static
+      CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER: i686-w64-mingw32-g++
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/mingw32-xp
+      CXXFLAGS: -march=prescott -O2
+      CARGO_BUILD_TARGET: i686-pc-windows-gnu
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up the 32-bit MinGW toolchain and native dependencies
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          path-type: inherit
+          update: true
+          install: >-
+            base-devel
+            git
+            mingw-w64-i686-toolchain
+            mingw-w64-i686-curl
+            mingw-w64-i686-gettext
+            mingw-w64-i686-json-c
+            mingw-w64-i686-libiconv
+            mingw-w64-i686-libxml2
+            mingw-w64-i686-ncurses
+            mingw-w64-i686-pkgconf
+            mingw-w64-i686-sqlite3
+
+      - name: Install the 32-bit Windows Rust target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-gnu
+
+      - name: Add Cargo to the MSYS2 path
+        run: echo "$(cygpath -u "$CARGO_HOME")/bin" >> "$GITHUB_PATH"
+
+      - name: Build STFL against the MinGW32 ncurses port
+        run: |
+          stfl_dir="$(cygpath -u "$RUNNER_TEMP")/stfl"
+          git clone --depth 1 https://github.com/newsboat/stfl.git "$stfl_dir"
+          make -C "$stfl_dir" libstfl.a
+          make -C "$stfl_dir" stfl.pc prefix=/mingw32
+          install -Dm644 "$stfl_dir/libstfl.a" /mingw32/lib/libstfl.a
+          install -Dm644 "$stfl_dir/stfl.h" /mingw32/include/stfl.h
+          install -Dm644 "$stfl_dir/stfl.pc" /mingw32/lib/pkgconfig/stfl.pc
+
+      - name: Configure the native Windows dependencies
+        run: bash config.sh
+
+      - name: Build the Newsboat and Podboat executables for Windows x86
+        run: |
+          set -o pipefail
+          make -j2 \
+            NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp" \
+            PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread" \
+            LDFLAGS="-Wl,--subsystem,console:5.01" \
+            newsboat podboat 2>&1 | tee "$RUNNER_TEMP/newsboat-mingw32-build.log"
+
+      - name: Verify the application executable is x86 PE with the XP subsystem
+        run: |
+          objdump -f newsboat.exe
+          objdump -p newsboat.exe | grep -E 'Subsystem|MajorSubsystemVersion|MinorSubsystemVersion'
+          objdump -p newsboat.exe | grep -q 'MajorSubsystemVersion[[:space:]]*5'
+          objdump -p newsboat.exe | grep -q 'MinorSubsystemVersion[[:space:]]*1'
+
+      - name: Preserve the experimental Windows binaries
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newsboat-windows-xp-mingw32-experimental
+          path: |
+            newsboat.exe
+            podboat.exe
+          if-no-files-found: error
+          retention-days: 7
