@@ -350,7 +350,7 @@ jobs:
             set -e
             stfl_dir="$(cygpath -u "$RUNNER_TEMP")/stfl"
             git clone --depth 1 https://github.com/newsboat/stfl.git "$stfl_dir"
-            make -C "$stfl_dir" libstfl.a
+            CFLAGS="-D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1" make -C "$stfl_dir" libstfl.a
             make -C "$stfl_dir" stfl.pc prefix=/mingw32
             install -Dm644 "$stfl_dir/libstfl.a" /mingw32/lib/libstfl.a
             install -Dm644 "$stfl_dir/stfl.h" /mingw32/include/stfl.h
