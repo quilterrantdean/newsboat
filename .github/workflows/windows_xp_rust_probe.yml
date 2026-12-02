@@ -160,3 +160,37 @@ jobs:
             Write-Output "::notice title=Windows Rust porting audit::libnewsboat passes cargo check for i686-pc-windows-msvc."
           }
           exit $checkExit
+
+      - name: Audit Newsboat Rust and CXX FFI library for Windows x86
+        shell: pwsh
+        run: |
+          $gettextRoot = Join-Path $env:RUNNER_TEMP "gettext-stub"
+          New-Item -ItemType Directory -Force -Path $gettextRoot | Out-Null
+          $env:GETTEXT_DIR = $gettextRoot
+          $env:GETTEXT_STATIC = "1"
+          $stdoutPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-ffi-check.stdout.log"
+          $stderrPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-ffi-check.stderr.log"
+          $cargo = (Get-Command cargo.exe -ErrorAction Stop).Source
+          $process = Start-Process -FilePath $cargo -ArgumentList @("check", "--locked", "--target", "i686-pc-windows-msvc", "--package", "libnewsboat-ffi", "--lib") -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+          $log = @()
+          if (Test-Path $stdoutPath) { $log += Get-Content $stdoutPath }
+          if (Test-Path $stderrPath) { $log += Get-Content $stderrPath }
+          $log | ForEach-Object { Write-Host $_ }
+
+          if ($process.ExitCode -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust/CXX FFI porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The libnewsboat-ffi check failed with exit code $($process.ExitCode); this diagnostic is non-blocking while the full FFI port is in progress."
+            $ansi = [char]27
+            $plainLog = $log | ForEach-Object { [regex]::Replace([string]$_, "$ansi\[[0-9;]*m", "") }
+            $errors = $plainLog | Select-String -Pattern "^error(\[E\d+\])?:|^fatal error:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
+            foreach ($errorLine in $errors) {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine"
+              $escaped = ([string]$errorLine).Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+              Write-Output "::warning title=Windows Rust/CXX FFI porting audit::$escaped"
+            }
+          } else {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust/CXX FFI porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat-ffi passes cargo check for i686-pc-windows-msvc."
+            Write-Output "::notice title=Windows Rust/CXX FFI porting audit::libnewsboat-ffi passes cargo check for i686-pc-windows-msvc."
+          }
+          exit 0
