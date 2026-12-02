@@ -1,0 +1,12 @@
+[workspace]
+
+[package]
+name = "windows-xp-staticlib-probe"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib"]
+
+[build-dependencies]
+thunk-rs = { version = "=0.3.5", features = ["lib"] }

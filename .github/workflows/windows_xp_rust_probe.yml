@@ -2,14 +2,11 @@ name: Windows XP Rust toolchain probe
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/windows_xp_rust_probe.yml
-      - contrib/windows-xp-rust-probe/**
   push:
     paths:
       - .github/workflows/windows_xp_rust_probe.yml
       - contrib/windows-xp-rust-probe/**
+      - contrib/windows-xp-staticlib-probe/**
 
 permissions:
   contents: read
@@ -20,7 +17,8 @@ jobs:
     runs-on: windows-2022
 
     env:
-      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-cpu=prescott
+      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-cpu=prescott -C target-feature=+crt-static
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-xp-probe
 
     steps:
       - name: Check out the code
@@ -31,14 +29,19 @@ jobs:
         with:
           targets: i686-pc-windows-msvc
 
-      - name: Build the XP-compatible probe
+      - name: Set up the 32-bit MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the XP-compatible Rust executable probe
         working-directory: contrib/windows-xp-rust-probe
         run: cargo build --release --target i686-pc-windows-msvc
 
-      - name: Verify the executable declares Windows XP as its subsystem
+      - name: Verify the Rust probe is a 32-bit XP executable
         shell: pwsh
         run: |
-          $executable = "contrib/windows-xp-rust-probe/target/i686-pc-windows-msvc/release/windows-xp-rust-probe.exe"
+          $executable = "$env:CARGO_TARGET_DIR/i686-pc-windows-msvc/release/windows-xp-rust-probe.exe"
           $bytes = [System.IO.File]::ReadAllBytes($executable)
           $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3c)
           $machine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
@@ -54,3 +57,56 @@ jobs:
             throw "Expected Windows XP subsystem version 5.01; got $majorSubsystem.$minorSubsystem"
           }
           Write-Host "Verified x86 PE32 executable with Windows XP subsystem version 5.01."
+
+      - name: Reuse the XP compatibility libraries for the static-library probe
+        shell: pwsh
+        run: |
+          $out = Get-ChildItem -Path "$env:CARGO_TARGET_DIR/i686-pc-windows-msvc/release/build/windows-xp-rust-probe-*/out" -Directory | Select-Object -First 1
+          if (-not $out) { throw "Could not locate the Thunk build output." }
+
+          $vcLtl = Join-Path $out.FullName "VC-LTL-5.2.2"
+          $yyThunks = Join-Path $out.FullName "YY-Thunks-1.1.7"
+          if (-not (Test-Path $vcLtl) -or -not (Test-Path $yyThunks)) {
+            throw "Thunk did not extract VC-LTL5 and YY-Thunks as expected."
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "VC_LTL=$vcLtl"
+          Add-Content -Path $env:GITHUB_ENV -Value "YY_THUNKS=$yyThunks"
+
+      - name: Build the Rust static-library probe
+        working-directory: contrib/windows-xp-staticlib-probe
+        run: cargo build --release --target i686-pc-windows-msvc
+
+      - name: Link the Rust static library into a C++ XP executable
+        shell: pwsh
+        run: |
+          $target = "$env:CARGO_TARGET_DIR/i686-pc-windows-msvc/release"
+          $staticLibrary = Join-Path $target "windows_xp_staticlib_probe.lib"
+          $cppSource = "contrib/windows-xp-staticlib-probe/src/main.cpp"
+          $yyObject = Join-Path $env:YY_THUNKS "objs/x86/YY_Thunks_for_WinXP.obj"
+          $vcLtlLibraries = Join-Path $env:VC_LTL "TargetPlatform/5.1.2600.0/lib/Win32"
+          $outputDirectory = Join-Path $target "cpp-link-probe"
+          $executable = Join-Path $outputDirectory "windows-xp-staticlib-probe.exe"
+          New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
+
+          foreach ($path in @($staticLibrary, $cppSource, $yyObject, $vcLtlLibraries)) {
+            if (-not (Test-Path $path)) { throw "Required link input not found: $path" }
+          }
+
+          & cl.exe /nologo /EHsc /MT /O2 "/Fo$outputDirectory/" "/Fe$executable" $cppSource $staticLibrary $yyObject /link "/SUBSYSTEM:CONSOLE,5.01" "/LIBPATH:$vcLtlLibraries"
+          if ($LASTEXITCODE -ne 0) { throw "MSVC failed to link the C++ executable with the Rust static library." }
+
+          & $executable
+          if ($LASTEXITCODE -ne 0) { throw "The C++ executable did not receive the expected value from Rust." }
+
+          $bytes = [System.IO.File]::ReadAllBytes($executable)
+          $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          $optionalHeader = $peOffset + 24
+          $magic = [System.BitConverter]::ToUInt16($bytes, $optionalHeader)
+          $majorSubsystem = [System.BitConverter]::ToUInt16($bytes, $optionalHeader + 48)
+          $minorSubsystem = [System.BitConverter]::ToUInt16($bytes, $optionalHeader + 50)
+
+          if ($machine -ne 0x14c -or $magic -ne 0x10b -or $majorSubsystem -ne 5 -or $minorSubsystem -ne 1) {
+            throw "C++/Rust executable is not x86 PE32 with an XP 5.01 subsystem."
+          }
+          Write-Host "Verified C++ executable linked with the Rust static library and XP compatibility libraries."
