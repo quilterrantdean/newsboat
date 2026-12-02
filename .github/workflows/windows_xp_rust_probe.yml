@@ -409,13 +409,13 @@ jobs:
           if [ "$status" -ne 0 ]; then
             preprocessed="$(cygpath -u "$RUNNER_TEMP")/configcontainer.ii"
             g++ -std=c++17 -I/mingw32/include -Iinclude -Istfl -Ifilter -I. -Irss -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>"$preprocessed.err" || true
-            declaration_line=$(grep -n -m 1 -F 'tokenize(' "$preprocessed" | cut -d: -f1)
+            declaration_line=$(grep -n -m 1 -E 'tokenize[[:space:]]*\(' "$preprocessed" | cut -d: -f1)
             if [ -n "$declaration_line" ]; then
               namespace_excerpt=$(sed -n "$((declaration_line > 80 ? declaration_line - 80 : 1)),$((declaration_line + 3))p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|tokenize' | tail -n 30 | tr '\n' ' ')
-              echo "::error title=MinGW tokenizer namespace excerpt::$namespace_excerpt"
+              echo "::warning title=MinGW tokenizer namespace excerpt::$namespace_excerpt"
             else
               preprocessor_error=$(head -n 2 "$preprocessed.err" | tr '\n' ' ')
-              echo "::error title=MinGW preprocessor diagnostic::no declaration in output (${preprocessor_error:-preprocessed file is empty})"
+              echo "::warning title=MinGW preprocessor diagnostic::no declaration in output (${preprocessor_error:-preprocessed file is empty})"
             fi
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
