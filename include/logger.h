@@ -7,6 +7,12 @@
 
 #include "strprintf.h"
 
+// Windows dependencies may define DEBUG as a macro, colliding with the CXX
+// bridge's logger::Level::DEBUG enumerator.
+#ifdef DEBUG
+#undef DEBUG
+#endif
+
 #include "libnewsboat-ffi/src/logger.rs.h" // IWYU pragma: export
 
 namespace newsboat {
