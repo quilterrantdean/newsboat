@@ -407,6 +407,11 @@ jobs:
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
+            bridge_dir="$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge/libnewsboat-ffi/src"
+            level_decl=$(grep -n -A 10 -B 2 -E 'enum class Level|enum Level' "$bridge_dir/logger.rs.h" 2>/dev/null | tr '\n' ' ')
+            echo "::warning title=Generated logger Level declaration::${level_decl:-header not found}"
+            macro_state=$(printf '#include <curl/curl.h>\n' | g++ -std=c++17 -I/mingw32/include -I/mingw32/include/libxml2 -I/mingw32/include/ncursesw -dM -E -x c++ - 2>/dev/null | grep -E '^#define (DEBUG|DELETE)([[:space:]]|$)' | tr '\n' ' ')
+            echo "::warning title=Windows dependency macros::${macro_state:-no DEBUG/DELETE macro}"
             {
               echo '### MinGW32 Newsboat build diagnostics'
               tail -n 60 "$log_file" | sed 's/^/- /'
