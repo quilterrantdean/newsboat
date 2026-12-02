@@ -118,22 +118,26 @@ jobs:
       - name: Audit Newsboat Rust library for Windows x86 compilation
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Continue"
-          $PSNativeCommandUseErrorActionPreference = $false
           $gettextRoot = Join-Path $env:RUNNER_TEMP "gettext-stub"
           New-Item -ItemType Directory -Force -Path $gettextRoot | Out-Null
           $env:GETTEXT_DIR = $gettextRoot
           $env:GETTEXT_STATIC = "1"
-          $logPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-rust-check.log"
+          $stdoutPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-rust-check.stdout.log"
+          $stderrPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-rust-check.stderr.log"
+          $cargo = (Get-Command cargo.exe -ErrorAction Stop).Source
+          $process = Start-Process -FilePath $cargo -ArgumentList @("check", "--locked", "--target", "i686-pc-windows-msvc", "--package", "libnewsboat", "--lib") -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+          $checkExit = $process.ExitCode
+          $log = @()
+          if (Test-Path $stdoutPath) { $log += Get-Content $stdoutPath }
+          if (Test-Path $stderrPath) { $log += Get-Content $stderrPath }
+          $log | ForEach-Object { Write-Host $_ }
 
-          & cargo check --locked --target i686-pc-windows-msvc --package libnewsboat --lib 2>&1 | Tee-Object -FilePath $logPath
-          $checkExit = $LASTEXITCODE
           if ($checkExit -ne 0) {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Cargo check for libnewsboat on i686-pc-windows-msvc currently exits $checkExit. This diagnostic step is non-blocking while platform support is being added."
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ""
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "First compiler errors:"
-            $errors = Select-String -Path $logPath -Pattern "(?i)error(\[E\d+\])?:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
+            $errors = $log | Select-String -Pattern "(?i)error(\[E\d+\])?:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
             if ($errors) {
               foreach ($errorLine in $errors) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine" }
             } else {
@@ -143,3 +147,4 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat passes cargo check for i686-pc-windows-msvc."
           }
+          exit 0
