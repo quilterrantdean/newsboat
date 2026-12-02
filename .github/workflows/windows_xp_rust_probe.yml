@@ -1,0 +1,56 @@
+name: Windows XP Rust toolchain probe
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows_xp_rust_probe.yml
+      - contrib/windows-xp-rust-probe/**
+  push:
+    paths:
+      - .github/workflows/windows_xp_rust_probe.yml
+      - contrib/windows-xp-rust-probe/**
+
+permissions:
+  contents: read
+
+jobs:
+  rust-xp-probe:
+    name: Rust MSVC x86, XP subsystem, Prescott CPU
+    runs-on: windows-2022
+
+    env:
+      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-cpu=prescott
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Install stable Rust and the 32-bit MSVC target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
+
+      - name: Build the XP-compatible probe
+        working-directory: contrib/windows-xp-rust-probe
+        run: cargo build --release --target i686-pc-windows-msvc
+
+      - name: Verify the executable declares Windows XP as its subsystem
+        shell: pwsh
+        run: |
+          $executable = "contrib/windows-xp-rust-probe/target/i686-pc-windows-msvc/release/windows-xp-rust-probe.exe"
+          $bytes = [System.IO.File]::ReadAllBytes($executable)
+          $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          $optionalHeader = $peOffset + 24
+          $magic = [System.BitConverter]::ToUInt16($bytes, $optionalHeader)
+          $majorSubsystem = [System.BitConverter]::ToUInt16($bytes, $optionalHeader + 48)
+          $minorSubsystem = [System.BitConverter]::ToUInt16($bytes, $optionalHeader + 50)
+
+          if ($machine -ne 0x14c -or $magic -ne 0x10b) {
+            throw "Expected a 32-bit x86 PE executable. machine=$machine magic=$magic"
+          }
+          if ($majorSubsystem -ne 5 -or $minorSubsystem -ne 1) {
+            throw "Expected Windows XP subsystem version 5.01; got $majorSubsystem.$minorSubsystem"
+          }
+          Write-Host "Verified x86 PE32 executable with Windows XP subsystem version 5.01."
