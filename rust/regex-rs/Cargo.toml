@@ -13,3 +13,6 @@ strprintf = { path="../strprintf" }
 bitflags = "2.13"
 libc = ">=0.2.69"
 gettext-rs = "0.8.0"
+
+[target.'cfg(windows)'.dependencies]
+regex = "1.13.2"

@@ -1174,6 +1174,7 @@ dependencies = [
  "bitflags",
  "gettext-rs",
  "libc",
+ "regex",
  "strprintf",
 ]
 
