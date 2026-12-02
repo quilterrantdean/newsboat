@@ -313,7 +313,8 @@ jobs:
               -DLIBXML2_WITH_LZMA=OFF \
               -DLIBXML2_WITH_PYTHON=OFF \
               -DLIBXML2_WITH_TESTS=OFF \
-              -DLIBXML2_WITH_MODULES=OFF
+              -DLIBXML2_WITH_MODULES=OFF \
+              -DLIBXML2_WITH_PROGRAMS=OFF
             cmake --build "$deps_dir/libxml2-build" --parallel 2
             cmake --install "$deps_dir/libxml2-build"
 
