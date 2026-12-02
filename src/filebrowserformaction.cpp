@@ -28,6 +28,78 @@ int change_directory(const Filepath& path)
 	return error ? -1 : 0;
 }
 
+bool get_file_metadata(const Filepath& filename,
+	mode_t& mode,
+	uid_t& uid,
+	gid_t& gid,
+	std::uintmax_t& size)
+{
+#ifndef _WIN32
+	struct stat info;
+	if (::lstat(filename.to_locale_string().c_str(), &info) != 0) {
+		return false;
+	}
+	mode = info.st_mode;
+	uid = info.st_uid;
+	gid = info.st_gid;
+	size = static_cast<std::uintmax_t>(info.st_size);
+	return true;
+#else
+	const std::filesystem::path path(filename.to_locale_string());
+	std::error_code error;
+	const auto status = std::filesystem::symlink_status(path, error);
+	if (error || status.type() == std::filesystem::file_type::not_found) {
+		return false;
+	}
+
+	mode = 0;
+	switch (status.type()) {
+	case std::filesystem::file_type::regular:
+		mode |= S_IFREG;
+		break;
+	case std::filesystem::file_type::directory:
+		mode |= S_IFDIR;
+		break;
+	case std::filesystem::file_type::symlink:
+		mode |= S_IFLNK;
+		break;
+	default:
+		break;
+	}
+
+	const auto permissions = status.permissions();
+	if (permissions != std::filesystem::perms::unknown) {
+		const auto add_permission = [&mode, permissions](
+		std::filesystem::perms permission, mode_t bit) {
+			if ((permissions & permission) != std::filesystem::perms::none) {
+				mode |= bit;
+			}
+		};
+		add_permission(std::filesystem::perms::owner_read, S_IRUSR);
+		add_permission(std::filesystem::perms::owner_write, S_IWUSR);
+		add_permission(std::filesystem::perms::owner_exec, S_IXUSR);
+		add_permission(std::filesystem::perms::group_read, S_IRGRP);
+		add_permission(std::filesystem::perms::group_write, S_IWGRP);
+		add_permission(std::filesystem::perms::group_exec, S_IXGRP);
+		add_permission(std::filesystem::perms::others_read, S_IROTH);
+		add_permission(std::filesystem::perms::others_write, S_IWOTH);
+		add_permission(std::filesystem::perms::others_exec, S_IXOTH);
+	}
+
+	uid = 0;
+	gid = 0;
+	size = 0;
+	if (status.type() == std::filesystem::file_type::regular ||
+		status.type() == std::filesystem::file_type::symlink) {
+		size = std::filesystem::file_size(path, error);
+		if (error) {
+			size = 0;
+		}
+	}
+	return true;
+#endif
+}
+
 } // namespace
 
 FileBrowserFormAction::FileBrowserFormAction(View& vv,
@@ -390,21 +462,23 @@ void FileBrowserFormAction::add_file(
 	std::vector<file_system::FileSystemEntry>& id_at_position,
 	const Filepath& filename)
 {
-	struct stat sb;
-	if (::lstat(filename.to_locale_string().c_str(), &sb) == 0) {
-		const auto ftype = file_system::mode_to_filetype(sb.st_mode);
+	mode_t mode;
+	uid_t uid;
+	gid_t gid;
+	std::uintmax_t size;
+	if (get_file_metadata(filename, mode, uid, gid, size)) {
+		const auto ftype = file_system::mode_to_filetype(mode);
 
-		const auto rwxbits = file_system::permissions_string(sb.st_mode);
-		const auto owner = file_system::get_user_padded(sb.st_uid);
-		const auto group = file_system::get_group_padded(sb.st_gid);
-		std::string formattedfilename = get_formatted_filename(filename, sb.st_mode);
+		const auto rwxbits = file_system::permissions_string(mode);
+		const auto owner = file_system::get_user_padded(uid);
+		const auto group = file_system::get_group_padded(gid);
+		std::string formattedfilename = get_formatted_filename(filename, mode);
 
 		std::string sizestr = strprintf::fmt(
 				"%12" PRIi64,
-				// `st_size` is `off_t`, which is a signed integer type of
-				// unspecified size. We'll have to bet it's no larger than 64
-				// bits.
-				static_cast<int64_t>(sb.st_size));
+				// File sizes in the file browser are displayed as signed 64-bit
+				// integers on all supported platforms.
+				static_cast<int64_t>(size));
 		std::string line = strprintf::fmt("%c%s %s %s %s %s",
 				file_system::filetype_to_char(ftype),
 				rwxbits,

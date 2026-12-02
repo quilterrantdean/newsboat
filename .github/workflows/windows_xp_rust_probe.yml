@@ -268,7 +268,7 @@ jobs:
       - name: Install the 32-bit MinGW dependencies
         run: |
           set +e
-          output="$(pacman -Sy --needed --noconfirm base-devel git mingw-w64-i686-toolchain mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-json-c mingw-w64-i686-libiconv mingw-w64-i686-libxml2 mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 2>&1)"
+          output="$(pacman -Sy --needed --noconfirm git make mingw-w64-i686-binutils mingw-w64-i686-crt mingw-w64-i686-gcc mingw-w64-i686-headers mingw-w64-i686-libgomp mingw-w64-i686-libstdc++ mingw-w64-i686-libwinpthread mingw-w64-i686-winpthreads mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-json-c mingw-w64-i686-libiconv mingw-w64-i686-libxml2 mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 2>&1)"
           status=$?
           printf '%s\n' "$output"
           if [ "$status" -ne 0 ]; then

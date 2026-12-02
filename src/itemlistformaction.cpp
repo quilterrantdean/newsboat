@@ -3,10 +3,11 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <optional>
 #include <sstream>
 #include <string>
-#include <sys/stat.h>
+#include <system_error>
 
 
 #include "config.h"
@@ -1601,8 +1602,9 @@ void ItemListFormAction::handle_op_saveall()
 	int nfiles_exist = filenames.size() - unique_filenames.size();
 	for (const auto& filename : unique_filenames) {
 		const auto filepath = directory.value().join(filename);
-		struct stat sbuf;
-		if (::stat(filepath.to_locale_string().c_str(), &sbuf) != -1) {
+		std::error_code filesystem_error;
+		if (std::filesystem::exists(filepath.to_locale_string(), filesystem_error) &&
+			!filesystem_error) {
 			nfiles_exist++;
 		}
 	}
@@ -1624,8 +1626,9 @@ void ItemListFormAction::handle_op_saveall()
 		const auto filepath = directory.value().join(filename);
 		auto item = visible_items[item_idx].first;
 
-		struct stat sbuf;
-		if (::stat(filepath.to_locale_string().c_str(), &sbuf) != -1) {
+		std::error_code filesystem_error;
+		if (std::filesystem::exists(filepath.to_locale_string(), filesystem_error) &&
+			!filesystem_error) {
 			if (overwrite_all) {
 				save_article(filepath, item);
 				continue;
