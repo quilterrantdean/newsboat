@@ -37,9 +37,9 @@ fn try_lock(
     pid: &mut i64,
     error_message: &mut String,
 ) -> bool {
-    let p: &mut libc::pid_t = &mut 0;
-    let result = fslock.0.try_lock(&new_lock_path.0, p);
-    *pid = i64::from(*p);
+    let mut p = 0i64;
+    let result = fslock.0.try_lock(&new_lock_path.0, &mut p);
+    *pid = p;
     match result {
         Ok(_) => return true,
         Err(message) => *error_message = message,

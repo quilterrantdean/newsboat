@@ -4,6 +4,7 @@ use crate::utils;
 use gettextrs::gettext;
 use std::fs::{self, DirBuilder};
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use strprintf::fmt;
@@ -20,6 +21,28 @@ const CONFIG_FILENAME: &str = "config";
 const QUEUE_FILENAME: &str = "queue";
 const SEARCH_HISTORY_FILENAME: &str = "history.search";
 const CMDLINE_HISTORY_FILENAME: &str = "history.cmdline";
+
+fn user_config_data_dirs() -> (PathBuf, PathBuf) {
+    #[cfg(unix)]
+    {
+        let xdg_dirs = xdg::BaseDirectories::new();
+        (
+            xdg_dirs.get_config_home().unwrap(),
+            xdg_dirs.get_data_home().unwrap(),
+        )
+    }
+    #[cfg(windows)]
+    {
+        let home = utils::home_dir().unwrap_or_default();
+        let config = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Roaming"));
+        let data = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Local"));
+        (config, data)
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct ConfigPaths {
@@ -78,16 +101,24 @@ impl ConfigPaths {
 
         let env_home = utils::home_dir();
         if env_home.is_none() {
-            let uid = unsafe { libc::getuid() };
-
-            config_paths.error_message = fmt!(
-                &gettext(
-                    "Fatal error: couldn't determine home directory!\n\
-                     Please set the HOME environment variable or add \
-                     a valid user for UID %u!"
-                ),
-                uid
-            );
+            #[cfg(unix)]
+            {
+                let uid = unsafe { libc::getuid() };
+                config_paths.error_message = fmt!(
+                    &gettext(
+                        "Fatal error: couldn't determine home directory!\n\
+                         Please set the HOME environment variable or add \
+                         a valid user for UID %u!"
+                    ),
+                    uid
+                );
+            }
+            #[cfg(windows)]
+            {
+                config_paths.error_message = String::from(
+                    "Fatal error: couldn't determine home directory! Set USERPROFILE.",
+                );
+            }
 
             return config_paths;
         }
@@ -103,9 +134,7 @@ impl ConfigPaths {
     fn migrate_data_from_newsbeuter_xdg(&mut self) -> bool {
         // This can't panic because we've tested we can find the home directory in ConfigPaths::new
         // This should be replaced with proper error handling after this is not used by c++ anymore
-        let xdg_dirs = xdg::BaseDirectories::new();
-        let xdg_config_dir = xdg_dirs.get_config_home().unwrap();
-        let xdg_data_dir = xdg_dirs.get_data_home().unwrap();
+        let (xdg_config_dir, xdg_data_dir) = user_config_data_dirs();
 
         let newsbeuter_config_dir = xdg_config_dir.join(NEWSBEUTER_SUBDIR_XDG);
         let newsbeuter_data_dir = xdg_data_dir.join(NEWSBEUTER_SUBDIR_XDG);
@@ -273,12 +302,9 @@ impl ConfigPaths {
     fn find_dirs_xdg(&mut self) {
         // This can't panic because we've tested we can find the home directory in ConfigPaths::new
         // This should be replaced with proper error handling after this is not used by c++ anymore
-        let xdg_dirs = xdg::BaseDirectories::new();
-        let config_dir = xdg_dirs
-            .get_config_home()
-            .unwrap()
-            .join(NEWSBOAT_SUBDIR_XDG);
-        let data_dir = xdg_dirs.get_data_home().unwrap().join(NEWSBOAT_SUBDIR_XDG);
+        let (config_home, data_home) = user_config_data_dirs();
+        let config_dir = config_home.join(NEWSBOAT_SUBDIR_XDG);
+        let data_dir = data_home.join(NEWSBOAT_SUBDIR_XDG);
 
         if !config_dir.is_dir() {
             return;
@@ -414,7 +440,12 @@ fn try_mkdir<R: AsRef<Path>>(path: R) -> bool {
 }
 
 fn mkdir<R: AsRef<Path>>(path: R, mode: u32) -> io::Result<()> {
-    DirBuilder::new().mode(mode).create(path.as_ref())
+    let mut builder = DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(mode);
+    #[cfg(windows)]
+    let _ = mode;
+    builder.create(path.as_ref())
 }
 
 fn migrate_file<R: AsRef<Path>>(newsbeuter_dir: R, newsboat_dir: R, file: &str) -> io::Result<()> {

@@ -33,7 +33,7 @@ impl Drop for FsLock {
 }
 
 impl FsLock {
-    pub fn try_lock(&mut self, new_lock_path: &Path, pid: &mut libc::pid_t) -> Result<(), String> {
+    pub fn try_lock(&mut self, new_lock_path: &Path, pid: &mut i64) -> Result<(), String> {
         if self.lock_file.is_some() && self.lock_path == new_lock_path {
             return Ok(());
         }

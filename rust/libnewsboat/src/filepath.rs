@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
@@ -9,7 +10,12 @@ pub fn add_extension(filepath: &mut PathBuf, extension: Vec<u8>) -> bool {
     if extension.is_empty() {
         true
     } else {
+        #[cfg(unix)]
         let extension = OsStr::from_bytes(&extension);
+        #[cfg(windows)]
+        let extension_utf8 = String::from_utf8_lossy(&extension);
+        #[cfg(windows)]
+        let extension = OsStr::new(extension_utf8.as_ref());
 
         match filepath.extension() {
             None => filepath.set_extension(extension),
