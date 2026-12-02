@@ -5,6 +5,10 @@ on:
   pull_request:
     paths:
       - .github/workflows/windows_xp_rust_probe.yml
+      - Cargo.lock
+      - Cargo.toml
+      - Makefile
+      - rust/**
       - contrib/windows-xp-rust-probe/**
       - contrib/windows-xp-staticlib-probe/**
 
@@ -110,3 +114,32 @@ jobs:
             throw "C++/Rust executable is not x86 PE32 with an XP 5.01 subsystem."
           }
           Write-Host "Verified C++ executable linked with the Rust static library and XP compatibility libraries."
+
+      - name: Audit Newsboat Rust library for Windows x86 compilation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $gettextRoot = Join-Path $env:RUNNER_TEMP "gettext-stub"
+          New-Item -ItemType Directory -Force -Path $gettextRoot | Out-Null
+          $env:GETTEXT_DIR = $gettextRoot
+          $env:GETTEXT_STATIC = "1"
+          $logPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-rust-check.log"
+
+          & cargo check --locked --target i686-pc-windows-msvc --package libnewsboat --lib 2>&1 | Tee-Object -FilePath $logPath
+          $checkExit = $LASTEXITCODE
+          if ($checkExit -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Cargo check for libnewsboat on i686-pc-windows-msvc currently exits $checkExit. This diagnostic step is non-blocking while platform support is being added."
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ""
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "First compiler errors:"
+            $errors = Select-String -Path $logPath -Pattern "(?i)error(\[E\d+\])?:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
+            if ($errors) {
+              foreach ($errorLine in $errors) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine" }
+            } else {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- No Rust diagnostic lines found; inspect the step log for build-script or dependency failures."
+            }
+          } else {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat passes cargo check for i686-pc-windows-msvc."
+          }
