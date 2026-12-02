@@ -409,6 +409,8 @@ jobs:
           if [ "$status" -ne 0 ]; then
             preprocessed="$(cygpath -u "$RUNNER_TEMP")/configcontainer.ii"
             g++ -std=c++17 -I/mingw32/include -I/mingw32/include/libxml2 $(pkg-config --cflags libxml-2.0 2>/dev/null) -Iinclude -Istfl -Ifilter -I. -Irss -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>"$preprocessed.err" || true
+            build_command=$(make --no-print-directory -n src/configcontainer.o 2>/dev/null | tail -n 1 | tr '\n' ' ')
+            echo "::warning title=MinGW configcontainer compiler command::$build_command"
             declaration_line=$(grep -n -m 1 -E 'tokenize[[:space:]]*\(' "$preprocessed" | cut -d: -f1)
             if [ -n "$declaration_line" ]; then
               namespace_excerpt=$(sed -n "$((declaration_line > 80 ? declaration_line - 80 : 1)),$((declaration_line + 3))p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|tokenize' | tail -n 30 | tr '\n' ' ')
