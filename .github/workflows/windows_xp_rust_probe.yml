@@ -410,11 +410,11 @@ jobs:
             bridge_dir="$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge/libnewsboat-ffi/src"
             level_decl=$(grep -n -A 10 -B 2 -E 'enum class Level|enum Level' "$bridge_dir/logger.rs.h" 2>/dev/null | tr '\n' ' ')
             echo "::warning title=Generated logger Level declaration::${level_decl:-header not found}"
-            macro_state=$(printf '#include <curl/curl.h>\n#include <ncurses.h>\n#include <stfl.h>\n#include "logger.h"\n' | g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -Irss -I"$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge" -I/mingw32/include -I/mingw32/include/libxml2 -I/mingw32/include/ncursesw -DNCURSES_WIDECHAR -dM -E -x c++ - 2>/dev/null | grep -E '^#define (DEBUG|DELETE)([[:space:]]|$)' | tr '\n' ' ')
-            echo "::warning title=Windows dependency macros after logger header::${macro_state:-no DEBUG/DELETE macro}"
+            macro_state=$(printf '#include <curl/curl.h>\n#include <ncurses.h>\n#include <stfl.h>\n#include "logger.h"\n#include "platform.h"\n' | g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -Irss -I"$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge" -I/mingw32/include -I/mingw32/include/libxml2 -I/mingw32/include/ncursesw -DNCURSES_WIDECHAR -dM -E -x c++ - 2>/dev/null | grep -E '^#define (DEBUG|DELETE)([[:space:]]|$)' | tr '\n' ' ')
+            echo "::warning title=Windows dependency macros after platform header::${macro_state:-no DEBUG/DELETE macro}"
             preprocessed="$(cygpath -u "$RUNNER_TEMP")/utils-full.ii"
             g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -Irss -I"$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge" -I/mingw32/include -I/mingw32/include/libxml2 -I/mingw32/include/ncursesw -DNCURSES_WIDECHAR -E src/utils.cpp > "$preprocessed" 2>/dev/null || true
-            level_decl=$(grep -n -m 1 -A 8 -B 2 'enum class Level :' "$preprocessed" | tr '\n' ' ')
+            level_decl=$(grep -n -m 1 -A 8 -B 2 -F 'enum class Level : ::std::uint8_t {' "$preprocessed" | tr '\n' ' ')
             echo "::warning title=Preprocessed logger Level enum::${level_decl:-enum not found}"
             {
               echo '### MinGW32 Newsboat build diagnostics'
