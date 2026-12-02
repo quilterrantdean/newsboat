@@ -398,11 +398,15 @@ jobs:
       - name: Isolate the MinGW tokenizer namespace declaration
         shell: msys2 {0}
         run: |
-          set -uo pipefail
-          cxxflags=$(make --no-print-directory --silent --eval='print-cxxflags:;@echo $(CXXFLAGS)' print-cxxflags)
-          echo "::warning title=Project CXXFLAGS::$cxxflags"
+          set +e
+          set -o pipefail
           log_file="$(cygpath -u "$RUNNER_TEMP")/tokenize-header-check.log"
-          eval "g++ $cxxflags -fsyntax-only -x c++ -" > "$log_file" 2>&1 <<'CPP'
+          g++ -std=c++17 -O2 -ggdb -Iinclude -Istfl -Ifilter -I. -Irss -I"$CARGO_TARGET_DIR/cxxbridge" \
+            -Werror -Wall -Wextra -Wunreachable-code -Wno-unused-function \
+            -DLOCALEDIR='"/usr/local/share/locale"' -DCATCH_AMALGAMATED_CUSTOM_MAIN \
+            -I/mingw32/include/libxml2 -I/mingw32/include/json-c -DNCURSES_WIDECHAR \
+            -I/mingw32/include/ncursesw -march=prescott -fsyntax-only -x c++ - \
+            > "$log_file" 2>&1 <<'CPP'
           #include "utils.h"
           int main() {
               (void)newsboat::utils::tokenize("sort", "-");
