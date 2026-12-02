@@ -30,7 +30,7 @@ enum class HTTPMethod {
 	GET = 0,
 	POST,
 	PUT,
-	DELETE
+	DELETE_
 };
 
 std::string strip_comments(const std::string& line);

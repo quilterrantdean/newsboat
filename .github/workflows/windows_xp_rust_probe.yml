@@ -395,36 +395,6 @@ jobs:
           fi
           exit "$status"
 
-      - name: Isolate the MinGW tokenizer namespace declaration
-        shell: msys2 {0}
-        run: |
-          set +e
-          set -o pipefail
-          log_file="$(cygpath -u "$RUNNER_TEMP")/tokenize-header-check.log"
-          make --no-print-directory "$CARGO_TARGET_DIR/$CARGO_BUILD_TARGET/release/libnewsboat.a"
-          cxxbridge_dir="$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge"
-          echo "::warning title=CXX bridge include path::$cxxbridge_dir"
-          bridge_headers=$(find "$cxxbridge_dir/libnewsboat-ffi/src" -maxdepth 1 -name '*.rs.h' -printf '%f ' 2>/dev/null)
-          echo "::warning title=Generated CXX bridge headers::${bridge_headers:-none found}"
-          g++ -std=c++17 -O2 -ggdb -Iinclude -Istfl -Ifilter -I. -Irss -I"$cxxbridge_dir" \
-            -Werror -Wall -Wextra -Wunreachable-code -Wno-unused-function \
-            -DLOCALEDIR='"/usr/local/share/locale"' -DCATCH_AMALGAMATED_CUSTOM_MAIN \
-            -I/mingw32/include/libxml2 -I/mingw32/include/json-c -DNCURSES_WIDECHAR \
-            -I/mingw32/include/ncursesw -march=prescott -fsyntax-only -x c++ - \
-            > "$log_file" 2>&1 <<'CPP'
-          #include "utils.h"
-          int main() {
-              (void)newsboat::utils::tokenize("sort", "-");
-              return 0;
-          }
-          CPP
-          status=$?
-          while IFS= read -r line; do
-            echo "::warning title=Tokenizer header check::$line"
-          done < "$log_file"
-          echo "::warning title=Tokenizer header check exit status::$status"
-          exit 0
-
       - name: Build the Newsboat and Podboat executables for Windows x86
         run: |
           set +e
@@ -437,36 +407,16 @@ jobs:
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            preprocessed="$(cygpath -u "$RUNNER_TEMP")/configcontainer.ii"
-            g++ -std=c++17 -I/mingw32/include -I/mingw32/include/libxml2 $(pkg-config --cflags libxml-2.0 2>/dev/null) -Iinclude -Istfl -Ifilter -I. -Irss -I"$CARGO_TARGET_DIR/cxxbridge" -E src/configcontainer.cpp > "$preprocessed" 2>"$preprocessed.err" || true
-            build_command=$(make --no-print-directory -n src/configcontainer.o 2>/dev/null | tail -n 1 | tr '\n' ' ')
-            echo "::warning title=MinGW configcontainer compiler command::$build_command"
-            declaration_line=$(grep -n -m 1 -E 'tokenize[[:space:]]*\(' "$preprocessed" | cut -d: -f1)
-            if [ -n "$declaration_line" ]; then
-              namespace_excerpt=$(sed -n "$((declaration_line > 80 ? declaration_line - 80 : 1)),$((declaration_line + 3))p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|tokenize' | tail -n 30 | tr '\n' ' ')
-              echo "::warning title=MinGW tokenizer namespace excerpt::$namespace_excerpt"
-            else
-              preprocessor_error=$(head -n 2 "$preprocessed.err" | tr '\n' ' ')
-              echo "::warning title=MinGW preprocessor diagnostic::no declaration in output (${preprocessor_error:-preprocessed file is empty})"
-            fi
+            {
+              echo '### MinGW32 Newsboat build diagnostics'
+              tail -n 60 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=MinGW32 Newsboat build::$escaped"
             done < <(tail -n 20 "$log_file")
           fi
           exit "$status"
-
-      - name: Preserve MinGW diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: newsboat-windows-xp-mingw32-diagnostics
-          path: |
-            ${{ runner.temp }}\\newsboat-mingw32-build.log
-            ${{ runner.temp }}\\configcontainer.ii
-            ${{ runner.temp }}\\gha-job-summary.txt
-          if-no-files-found: ignore
-          retention-days: 3
 
       - name: Verify the application executable is x86 PE with the XP subsystem
         run: |

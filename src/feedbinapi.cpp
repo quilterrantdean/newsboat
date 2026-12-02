@@ -107,7 +107,7 @@ bool FeedbinApi::mark_entries_read(const std::vector<std::string>& ids,
 {
 	CurlHandle handle;
 	long response_code = 0;
-	HTTPMethod method = read ? HTTPMethod::DELETE : HTTPMethod::POST;
+	HTTPMethod method = read ? HTTPMethod::DELETE_ : HTTPMethod::POST;
 	json body;
 	body["unread_entries"] = ids;
 	run_op(FEEDBIN_UNREAD_ENTRIES_PATH, body, handle, method);
@@ -252,7 +252,7 @@ bool FeedbinApi::star_article(const std::string& article_id, bool star)
 
 	CurlHandle handle;
 
-	HTTPMethod method = star ? HTTPMethod::POST : HTTPMethod::DELETE;
+	HTTPMethod method = star ? HTTPMethod::POST : HTTPMethod::DELETE_;
 
 	run_op(FEEDBIN_STARRED_ENTRIES_PATH, body, handle, method);
 
@@ -274,7 +274,7 @@ json FeedbinApi::run_op(const std::string& path, const json& args,
 	const HTTPMethod method /* = GET */)
 {
 	curl_slist* headers = nullptr;
-	if (method == HTTPMethod::POST || method == HTTPMethod::DELETE) {
+	if (method == HTTPMethod::POST || method == HTTPMethod::DELETE_) {
 		headers = curl_slist_append(headers, "Content-Type: application/json");
 		curl_easy_setopt(easyhandle.ptr(), CURLOPT_HTTPHEADER, headers);
 	}

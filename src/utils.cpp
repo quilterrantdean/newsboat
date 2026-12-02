@@ -239,7 +239,7 @@ std::string utils::http_method_str(const HTTPMethod method)
 	case HTTPMethod::PUT:
 		str = "PUT";
 		break;
-	case HTTPMethod::DELETE:
+	case HTTPMethod::DELETE_:
 		str = "DELETE";
 		break;
 	}
@@ -298,7 +298,7 @@ std::string utils::retrieve_url(const std::string& url,
 		curl_easy_setopt(easyhandle.ptr(), CURLOPT_POST, 1);
 		break;
 	case HTTPMethod::PUT:
-	case HTTPMethod::DELETE:
+	case HTTPMethod::DELETE_:
 		const std::string method_str = http_method_str(method);
 		curl_easy_setopt(easyhandle.ptr(), CURLOPT_CUSTOMREQUEST, method_str.c_str());
 		break;
