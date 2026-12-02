@@ -404,21 +404,21 @@ pub fn unescape_url(rs_str: &str) -> Option<String> {
 /// Runs given command in a shell, and returns the output (from stdout; stderr is printed to the
 /// screen).
 pub fn get_command_output(cmd: &str) -> Vec<u8> {
+    // Inherit stdin so that the program can ask something of the user (see
+    // https://github.com/newsboat/newsboat/issues/455 for an example).
     #[cfg(unix)]
-    let command = Command::new("sh");
-    #[cfg(windows)]
-    let command = Command::new("cmd.exe");
-    #[cfg(unix)]
-    let command = command.arg("-c");
-    #[cfg(windows)]
-    let command = command.arg("/C");
-    let cmd = command
+    let output = Command::new("sh")
+        .arg("-c")
         .arg(cmd)
-        // Inherit stdin so that the program can ask something of the user (see
-        // https://github.com/newsboat/newsboat/issues/455 for an example).
         .stdin(Stdio::inherit())
         .output();
-    cmd.map(|cmd| cmd.stdout).unwrap_or_else(|_| Vec::new())
+    #[cfg(windows)]
+    let output = Command::new("cmd.exe")
+        .arg("/C")
+        .arg(cmd)
+        .stdin(Stdio::inherit())
+        .output();
+    output.map(|output| output.stdout).unwrap_or_else(|_| Vec::new())
 }
 
 #[cfg(unix)]
