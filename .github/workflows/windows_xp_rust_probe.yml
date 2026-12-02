@@ -420,6 +420,15 @@ jobs:
                 sed -n "$((declaration_line > 120 ? declaration_line - 120 : 1)),${declaration_line}p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|^#define utils|^#undef utils' | tail -n 30 | sed 's/^/- /'
               fi
               g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -dM -E src/configcontainer.cpp 2>/dev/null | grep -E '^#define utils([[:space:]]|$)' | sed 's/^/- /' || true
+              {
+                echo '--- namespace diagnostic excerpt ---'
+                grep -n -B 12 -A 5 'tokenize(const std::string& str' "$preprocessed" | head -n 30 || true
+                echo '--- namespace/macro state ---'
+                if [ -n "$declaration_line" ]; then
+                  sed -n "$((declaration_line > 120 ? declaration_line - 120 : 1)),${declaration_line}p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|^#define utils|^#undef utils' | tail -n 30 || true
+                fi
+                g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -I"$CARGO_TARGET_DIR/cxxbridge" -dM -E src/configcontainer.cpp 2>/dev/null | grep -E '^#define utils([[:space:]]|$)' || true
+              } >> "$log_file"
             } >> "$GITHUB_STEP_SUMMARY"
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
