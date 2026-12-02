@@ -221,7 +221,7 @@ jobs:
 
           if ($process.ExitCode -ne 0) {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Production Windows static-library link audit"
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The release build of libnewsboat-ffi failed with exit code $($process.ExitCode); this diagnostic is non-blocking while native dependencies are being ported."
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The release build of libnewsboat-ffi failed with exit code $($process.ExitCode)."
             $ansi = [char]27
             $plainLog = $log | ForEach-Object { [regex]::Replace([string]$_, "$ansi\[[0-9;]*m", "") }
             $errors = $plainLog | Select-String -Pattern "^error(\[E\d+\])?:|^fatal error:|^LINK : fatal error" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
@@ -235,4 +235,4 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The release build of libnewsboat-ffi produced its Windows x86 static library."
             Write-Output "::notice title=Production Windows static-library audit::The release build of libnewsboat-ffi produced its Windows x86 static library."
           }
-          exit 0
+          exit $process.ExitCode
