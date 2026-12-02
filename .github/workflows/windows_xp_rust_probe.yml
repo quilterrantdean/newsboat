@@ -264,18 +264,9 @@ jobs:
           path-type: inherit
           update: false
           suppress-deprecation-warnings: msystem-mingw32
-          install: >-
-            base-devel
-            git
-            mingw-w64-i686-toolchain
-            mingw-w64-i686-curl
-            mingw-w64-i686-gettext
-            mingw-w64-i686-json-c
-            mingw-w64-i686-libiconv
-            mingw-w64-i686-libxml2
-            mingw-w64-i686-ncurses
-            mingw-w64-i686-pkgconf
-            mingw-w64-i686-sqlite3
+
+      - name: Install the 32-bit MinGW dependencies
+        run: pacman -Sy --needed --noconfirm base-devel git mingw-w64-i686-toolchain mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-json-c mingw-w64-i686-libiconv mingw-w64-i686-libxml2 mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3
 
       - name: Install the 32-bit Windows Rust target
         uses: dtolnay/rust-toolchain@stable
