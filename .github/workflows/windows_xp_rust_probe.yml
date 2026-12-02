@@ -401,7 +401,11 @@ jobs:
           set +e
           set -o pipefail
           log_file="$(cygpath -u "$RUNNER_TEMP")/tokenize-header-check.log"
-          g++ -std=c++17 -O2 -ggdb -Iinclude -Istfl -Ifilter -I. -Irss -I"$CARGO_TARGET_DIR/cxxbridge" \
+          cxxbridge_dir="$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge"
+          echo "::warning title=CXX bridge include path::$cxxbridge_dir"
+          bridge_headers=$(find "$cxxbridge_dir/libnewsboat-ffi/src" -maxdepth 1 -name '*.rs.h' -printf '%f ' 2>/dev/null)
+          echo "::warning title=Generated CXX bridge headers::${bridge_headers:-none found}"
+          g++ -std=c++17 -O2 -ggdb -Iinclude -Istfl -Ifilter -I. -Irss -I"$cxxbridge_dir" \
             -Werror -Wall -Wextra -Wunreachable-code -Wno-unused-function \
             -DLOCALEDIR='"/usr/local/share/locale"' -DCATCH_AMALGAMATED_CUSTOM_MAIN \
             -I/mingw32/include/libxml2 -I/mingw32/include/json-c -DNCURSES_WIDECHAR \
