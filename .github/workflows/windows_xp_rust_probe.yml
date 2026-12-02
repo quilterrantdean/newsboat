@@ -179,7 +179,7 @@ jobs:
 
           if ($process.ExitCode -ne 0) {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust/CXX FFI porting audit"
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The libnewsboat-ffi check failed with exit code $($process.ExitCode); this diagnostic is non-blocking while the full FFI port is in progress."
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The libnewsboat-ffi check failed with exit code $($process.ExitCode)."
             $ansi = [char]27
             $plainLog = $log | ForEach-Object { [regex]::Replace([string]$_, "$ansi\[[0-9;]*m", "") }
             $errors = $plainLog | Select-String -Pattern "^error(\[E\d+\])?:|^fatal error:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
@@ -193,4 +193,4 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat-ffi passes cargo check for i686-pc-windows-msvc."
             Write-Output "::notice title=Windows Rust/CXX FFI porting audit::libnewsboat-ffi passes cargo check for i686-pc-windows-msvc."
           }
-          exit 0
+          exit $process.ExitCode
