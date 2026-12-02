@@ -2,8 +2,8 @@ use crate::logger::{self, Level};
 use gettextrs::gettext;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Error, Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process;
 
@@ -49,7 +49,9 @@ impl FsLock {
 
         // first we open (and possibly create) the lock file
         let mut options = OpenOptions::new();
-        options.create(true).read(true).write(true).mode(0o600);
+        options.create(true).read(true).write(true);
+        #[cfg(unix)]
+        options.mode(0o600);
         let mut file = match options.open(new_lock_path) {
             Ok(file) => file,
             Err(reason) => {
@@ -64,7 +66,7 @@ impl FsLock {
         };
 
         // then we lock it (returns immediately if locking is not possible)
-        if unsafe { libc::lockf(file.as_raw_fd(), libc::F_TLOCK, 0) } == 0 {
+        if file.try_lock().is_ok() {
             log!(
                 Level::Debug,
                 "FsLock: locked `{}', writing PID...",

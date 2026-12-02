@@ -137,7 +137,9 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Cargo check for libnewsboat on i686-pc-windows-msvc currently exits $checkExit. This diagnostic step is non-blocking while platform support is being added."
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ""
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "First compiler errors:"
-            $errors = $log | Select-String -Pattern "(?i)error(\[E\d+\])?:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
+            $ansi = [char]27
+            $plainLog = $log | ForEach-Object { [regex]::Replace([string]$_, "$ansi\[[0-9;]*m", "") }
+            $errors = $plainLog | Select-String -Pattern "^error(\[E\d+\])?:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
             if ($errors) {
               foreach ($errorLine in $errors) {
                 Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine"
