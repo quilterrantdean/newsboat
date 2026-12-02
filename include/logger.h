@@ -7,8 +7,11 @@
 
 #include "strprintf.h"
 
-// Windows dependencies may define DEBUG as a macro, colliding with the CXX
-// bridge's logger::Level::DEBUG enumerator.
+// Windows headers define generic ERROR/DEBUG macros that collide with the
+// CXX bridge's logger::Level enumerators.
+#ifdef ERROR
+#undef ERROR
+#endif
 #ifdef DEBUG
 #undef DEBUG
 #endif

@@ -12,6 +12,14 @@
 #endif
 #include <windows.h>
 
+// Keep Windows' generic macros from rewriting C++ enum identifiers.
+#ifdef ERROR
+#undef ERROR
+#endif
+#ifdef DEBUG
+#undef DEBUG
+#endif
+
 namespace newsboat {
 
 inline std::string locale_codeset()
