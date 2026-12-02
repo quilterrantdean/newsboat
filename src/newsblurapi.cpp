@@ -127,7 +127,7 @@ std::vector<TaggedFeedUrl> NewsBlurApi::get_subscribed_urls()
 				feeds_to_tags[std_feed_id];
 			result.push_back(TaggedFeedUrl(std_feed_id, tags));
 		} else {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"NewsBlurApi::get_subscribed_urls: feed fetch "
 				"for "
 				"%s failed, please check in NewsBlur",
@@ -265,14 +265,14 @@ rsspp::Feed NewsBlurApi::fetch_feed(const std::string& id)
 		json_object* stories{};
 		if (json_object_object_get_ex(
 				query_result, "stories", &stories) == FALSE) {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"NewsBlurApi::fetch_feed: request returned no "
 				"stories");
 			return f;
 		}
 
 		if (json_object_get_type(stories) != json_type_array) {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"NewsBlurApi::fetch_feed: content is not an "
 				"array");
 			return f;
@@ -280,7 +280,7 @@ rsspp::Feed NewsBlurApi::fetch_feed(const std::string& id)
 
 		struct array_list* items = json_object_get_array(stories);
 		int items_size = array_list_length(items);
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"NewsBlurApi::fetch_feed: %d items",
 			items_size);
 

@@ -31,7 +31,7 @@ using namespace newsboat;
 
 static void ctrl_c_action(int sig)
 {
-	LOG(Level::DEBUG, "caugh signal %d", sig);
+	LOG(Level::DEBUG_, "caugh signal %d", sig);
 	Stfl::reset();
 	::exit(EXIT_FAILURE);
 }
@@ -216,7 +216,7 @@ void PbController::initialize(int argc, char* argv[])
 			break;
 		case 'l': {
 			log_level = static_cast<Level>(atoi(optarg));
-			if (log_level < Level::USERERROR || log_level > Level::DEBUG) {
+			if (log_level < Level::USERERROR || log_level > Level::DEBUG_) {
 				std::cerr << strprintf::fmt(_("%s: %d: invalid loglevel value"),
 						argv[0],
 						static_cast<int>(log_level.value()))

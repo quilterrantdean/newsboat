@@ -112,7 +112,7 @@ Event Stfl::Form::wait_for_event(int timeout)
 
 	wint_t wch{};
 	const auto rc = wget_wch(stdscr, &wch);
-	LOG(Level::DEBUG, "wait_for_event: wget_wch: rc: %d, wch: %u", rc, wch);
+	LOG(Level::DEBUG_, "wait_for_event: wget_wch: rc: %d, wch: %u", rc, wch);
 	Event event;
 	if (rc == ERR) {
 		event = {"TIMEOUT", std::nullopt};
@@ -126,7 +126,7 @@ Event Stfl::Form::wait_for_event(int timeout)
 		}
 		event = {key_to_string(wch), printableCharacter};
 	}
-	LOG(Level::DEBUG, "wait_for_event: event: %s (printable character: %s)", event.name,
+	LOG(Level::DEBUG_, "wait_for_event: event: %s (printable character: %s)", event.name,
 		event.printableCharacter.has_value() ? "yes" : "no");
 	return event;
 }
@@ -166,7 +166,7 @@ std::string Stfl::Form::get_focus()
 void Stfl::Form::set_focus(const std::string& name)
 {
 	stfl_set_focus(f, stfl_ipool_towc(ipool, name.c_str()));
-	LOG(Level::DEBUG, "Stfl::Form::set_focus: %s", name);
+	LOG(Level::DEBUG_, "Stfl::Form::set_focus: %s", name);
 }
 
 void Stfl::Form::modify(const std::string& name,

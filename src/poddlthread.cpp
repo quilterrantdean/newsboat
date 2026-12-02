@@ -111,7 +111,7 @@ void PodDlThread::run()
 			curl_easy_strerror(success));
 
 		if (0 == success) {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"PodDlThread::run: download complete, deleting "
 				"temporary suffix");
 			if (rename(filename.to_locale_string().c_str(),
@@ -159,7 +159,7 @@ size_t PodDlThread::write_data(void* buffer, size_t size, size_t nmemb)
 	}
 	f->write(static_cast<char*>(buffer), size * nmemb);
 	bytecount += (size * nmemb);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"PodDlThread::write_data: bad = %u size = %" PRIu64,
 		f->bad(),
 		static_cast<uint64_t>(size * nmemb));

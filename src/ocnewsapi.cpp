@@ -125,7 +125,7 @@ std::vector<TaggedFeedUrl> OcNewsApi::get_subscribed_urls()
 			return a.first < b.first;
 		});
 	} catch (json::exception& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"OcNewsApi::get_subscribed_urls: failed to parse feed information: %s",
 			e.what());
 		return result;
@@ -277,7 +277,7 @@ rsspp::Feed OcNewsApi::fetch_feed(const std::string& feed_id)
 			feed.items.push_back(item);
 		}
 	} catch (json::exception& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"OcNewsApi::fetch_feed: failed to parse items: %s",
 			e.what());
 		return feed;
@@ -349,7 +349,7 @@ bool OcNewsApi::query(const std::string& query,
 		try {
 			*result = json::parse(buff);
 		} catch (json::parse_error& e) {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"OcNewsApi::query: reply failed to parse: %s",
 				buff);
 			return false;

@@ -353,7 +353,7 @@ bool ItemViewFormAction::process_operation(Operation op,
 		break;
 	case OP_SHOWURLS: {
 		const auto urlviewer = cfg->get_configvalue_as_filepath("external-url-viewer");
-		LOG(Level::DEBUG, "ItemViewFormAction::process_operation: showing URLs");
+		LOG(Level::DEBUG_, "ItemViewFormAction::process_operation: showing URLs");
 		if (urlviewer == Filepath{}) {
 			if (links.size() > 0) {
 				v.push_urlview(links, feed);
@@ -477,7 +477,7 @@ bool ItemViewFormAction::process_operation(Operation op,
 	case OP_OPEN_URL_9:
 	case OP_OPEN_URL_10: {
 		unsigned int idx = op - OP_OPEN_URL_1;
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemViewFormAction::process_operation: OP_OPEN_URL_1 = %d op = %d idx = %u",
 			OP_OPEN_URL_1,
 			op,
@@ -711,7 +711,7 @@ void ItemViewFormAction::update_percent()
 			percent = 0;
 		}
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemViewFormAction::update_percent: offset = %u "
 			"num_lines = %u percent = %u",
 			offset,
@@ -751,7 +751,7 @@ void ItemViewFormAction::do_search()
 
 	searchhistory.add_line(searchphrase);
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ItemViewFormAction::do_search: searchphrase = %s",
 		searchphrase);
 
@@ -771,7 +771,7 @@ void ItemViewFormAction::highlight_text(const std::string& searchphrase)
 	try {
 		rxman.handle_action("highlight", params);
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemViewFormAction::highlight_text: configuration "
 			"manipulation was successful");
 
@@ -780,7 +780,7 @@ void ItemViewFormAction::highlight_text(const std::string& searchphrase)
 		in_search = true;
 		do_redraw = true;
 	} catch (const ConfigHandlerException& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"ItemViewFormAction::highlight_text: handle_action "
 			"failed, error = %s",
 			e.what());

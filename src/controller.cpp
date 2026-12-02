@@ -60,7 +60,7 @@ namespace newsboat {
 #ifndef _WIN32
 void sighup_action(int /* sig */)
 {
-	LOG(Level::DEBUG, "caught SIGHUP");
+	LOG(Level::DEBUG_, "caught SIGHUP");
 	Stfl::reset();
 	::exit(EXIT_FAILURE);
 }
@@ -171,7 +171,7 @@ int Controller::run(const CliArgsParser& args)
 		cfgparser.parse_file(Filepath::from_locale_string("/etc/" PACKAGE "/config"));
 		cfgparser.parse_file(configpaths.config_file());
 	} catch (const ConfigException& ex) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"an exception occurred while parsing the configuration "
 			"file: %s",
 			ex.what());
@@ -379,7 +379,7 @@ int Controller::run(const CliArgsParser& args)
 	}
 
 	if (urlcfg->get_urls().size() == 0) {
-		LOG(Level::ERROR, "no URLs configured.");
+		LOG(Level::ERROR_, "no URLs configured.");
 		std::string msg;
 		if (type == "local") {
 			msg = strprintf::fmt(
@@ -561,7 +561,7 @@ int Controller::run(const CliArgsParser& args)
 
 	unsigned int history_limit =
 		cfg.get_configvalue_as_int("history-limit");
-	LOG(Level::DEBUG, "Controller::run: history-limit = %u", history_limit);
+	LOG(Level::DEBUG_, "Controller::run: history-limit = %u", history_limit);
 	FormAction::save_histories(configpaths.search_history_file(),
 		configpaths.cmdline_history_file(),
 		history_limit);
@@ -694,17 +694,17 @@ void Controller::mark_all_read(const std::vector<std::string>& item_guids)
 void Controller::replace_feed(RssFeed& oldfeed, RssFeed& newfeed, unsigned int pos,
 	bool unattended)
 {
-	LOG(Level::DEBUG, "Controller::replace_feed: saving");
+	LOG(Level::DEBUG_, "Controller::replace_feed: saving");
 	rsscache->externalize_rssfeed(
 		newfeed, ign.matches_resetunread(newfeed.rssurl()));
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"Controller::replace_feed: after externalize_rssfeed");
 
 	bool ignore_disp = (cfg.get_configvalue("ignore-mode") == "display");
 	std::shared_ptr<RssFeed> feed = rsscache->internalize_rssfeed(
 			oldfeed.rssurl(), ignore_disp ? &ign : nullptr);
 	feed->set_origin(oldfeed.get_origin());
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"Controller::replace_feed: after internalize_rssfeed");
 
 	const auto* feed_url = urlcfg->get_entry(oldfeed.rssurl());
@@ -852,7 +852,7 @@ void Controller::reload_urls_file()
 				new_feed->set_order(i);
 				new_feeds.push_back(new_feed);
 			} catch (const DbException& e) {
-				LOG(Level::ERROR,
+				LOG(Level::ERROR_,
 					"Controller::reload_urls_file: caught "
 					"exception: %s",
 					e.what());
@@ -911,7 +911,7 @@ int Controller::execute_commands(const std::vector<std::string>& cmds)
 		v->pop_current_formaction();
 	}
 	for (const auto& cmd : cmds) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Controller::execute_commands: executing `%s'",
 			cmd);
 		if (cmd == "reload") {

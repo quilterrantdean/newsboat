@@ -99,11 +99,11 @@ bool ConfigParser::parse_file(const Filepath& tmp_filename)
 			const std::string location = strprintf::fmt(_("%s line %u"), filename, linecounter);
 			if (!multi_line_buffer.empty()) {
 				multi_line_buffer.append(line);
-				LOG(Level::DEBUG, "ConfigParser::parse_file: tokenizing %s", multi_line_buffer);
+				LOG(Level::DEBUG_, "ConfigParser::parse_file: tokenizing %s", multi_line_buffer);
 				parse_line(multi_line_buffer, location);
 				multi_line_buffer.clear();
 			} else {
-				LOG(Level::DEBUG, "ConfigParser::parse_file: tokenizing %s", line);
+				LOG(Level::DEBUG_, "ConfigParser::parse_file: tokenizing %s", line);
 				parse_line(line, location);
 			}
 		}

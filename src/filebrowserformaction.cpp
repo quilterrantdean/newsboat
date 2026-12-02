@@ -137,7 +137,7 @@ bool FileBrowserFormAction::process_operation(Operation op,
 		 *     Otherwise, overwrite filename field with name of entry
 		 *   - focus on filename field => exit dialog and return filename
 		 */
-		LOG(Level::DEBUG, "FileBrowserFormAction: 'opening' item");
+		LOG(Level::DEBUG_, "FileBrowserFormAction: 'opening' item");
 		const std::string focus = f.get_focus();
 		if (focus.length() > 0) {
 			if (focus == "files") {
@@ -146,7 +146,7 @@ bool FileBrowserFormAction::process_operation(Operation op,
 				switch (selection.filetype) {
 				case file_system::FileType::Directory: {
 					const int status = change_directory(selection.name);
-					LOG(Level::DEBUG,
+					LOG(Level::DEBUG_,
 						"FileBrowserFormAction:OP_OPEN: chdir(%s) = %i",
 						selection.name,
 						status);
@@ -211,7 +211,7 @@ bool FileBrowserFormAction::process_operation(Operation op,
 	}
 	break;
 	case OP_SWITCH_FOCUS: {
-		LOG(Level::DEBUG, "view::filebrowser: focusing different widget");
+		LOG(Level::DEBUG_, "view::filebrowser: focusing different widget");
 		const std::string focus = f.get_focus();
 		if (focus == "files") {
 			f.set_focus("filename");
@@ -270,13 +270,13 @@ bool FileBrowserFormAction::process_operation(Operation op,
 		}
 		break;
 	case OP_QUIT:
-		LOG(Level::DEBUG, "view::filebrowser: quitting");
+		LOG(Level::DEBUG_, "view::filebrowser: quitting");
 		curs_set(0);
 		v.pop_current_formaction();
 		filename_input.set_value("");
 		break;
 	case OP_HARDQUIT:
-		LOG(Level::DEBUG, "view::filebrowser: hard quitting");
+		LOG(Level::DEBUG_, "view::filebrowser: hard quitting");
 		while (v.formaction_stack_size() > 0) {
 			v.pop_current_formaction();
 		}
@@ -429,10 +429,10 @@ void FileBrowserFormAction::init()
 
 	const auto save_path = cfg->get_configvalue_as_filepath("save-path");
 
-	LOG(Level::DEBUG, "view::filebrowser: save-path is '%s'", save_path);
+	LOG(Level::DEBUG_, "view::filebrowser: save-path is '%s'", save_path);
 
 	const int status = change_directory(save_path);
-	LOG(Level::DEBUG, "view::filebrowser: chdir(%s) = %i", save_path, status);
+	LOG(Level::DEBUG_, "view::filebrowser: chdir(%s) = %i", save_path, status);
 
 	std::string filenametext;
 	if (variant == Variant::FileSelection) {

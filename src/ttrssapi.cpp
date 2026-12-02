@@ -86,7 +86,7 @@ std::string TtRssApi::retrieve_sid()
 			e.what());
 	}
 
-	LOG(Level::DEBUG, "TtRssApi::retrieve_sid: sid = '%s'", sid);
+	LOG(Level::DEBUG_, "TtRssApi::retrieve_sid: sid = '%s'", sid);
 
 	return sid;
 }
@@ -100,7 +100,7 @@ unsigned int TtRssApi::query_api_level()
 
 		try {
 			api_level = content["level"];
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"TtRssApi::query_api_level: determined level: "
 				"%d",
 				api_level);
@@ -110,7 +110,7 @@ unsigned int TtRssApi::query_api_level()
 			// "Whether tt-rss returns error for this method (e.g.
 			//  version:1.5.7 and below) client should assume API
 			//  level 0."
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"TtRssApi::query_api_level: failed to "
 				"determine "
 				"level, assuming 0");
@@ -169,7 +169,7 @@ json TtRssApi::run_op(const std::string& op,
 		curl_slist_free_all(headers);
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"TtRssApi::run_op(%s,...): post=%s reply = %s",
 		op,
 		req_data,
@@ -179,7 +179,7 @@ json TtRssApi::run_op(const std::string& op,
 	try {
 		reply = json::parse(result);
 	} catch (json::parse_error& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"TtRssApi::run_op: reply failed to parse: %s",
 			result);
 		return json(nullptr);
@@ -189,7 +189,7 @@ json TtRssApi::run_op(const std::string& op,
 	try {
 		status = reply.at("status");
 	} catch (json::exception& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"TtRssApi::run_op: no status code: %s",
 			e.what());
 		return json(nullptr);
@@ -199,7 +199,7 @@ json TtRssApi::run_op(const std::string& op,
 	try {
 		content = reply.at("content");
 	} catch (json::exception& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"TtRssApi::run_op: no content part in answer from "
 			"server");
 		return json(nullptr);
@@ -213,7 +213,7 @@ json TtRssApi::run_op(const std::string& op,
 				return json(nullptr);
 			}
 		} else {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"TtRssApi::run_op: status: %d, error: '%s'",
 				status,
 				content["error"].dump());
@@ -280,7 +280,7 @@ std::vector<TaggedFeedUrl> TtRssApi::get_subscribed_urls()
 		json feedlist = run_op("getFeeds", args);
 
 		if (feedlist.is_null()) {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"TtRssApi::get_subscribed_urls: Failed to "
 				"retrieve feedlist");
 			return feeds;
@@ -305,7 +305,7 @@ std::vector<TaggedFeedUrl> TtRssApi::get_subscribed_urls()
 				fetch_feeds_per_category(i, feeds);
 			}
 		} catch (json::exception& e) {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"TtRssApi::get_subscribed_urls:"
 				" Failed to determine subscribed urls: %s",
 				e.what());
@@ -336,7 +336,7 @@ bool TtRssApi::mark_article_read(const std::string& guid, bool read)
 	// for it.
 	std::thread t{[=]()
 	{
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"TtRssApi::mark_article_read: inside thread, marking "
 			"thread as read...");
 
@@ -387,12 +387,12 @@ rsspp::Feed TtRssApi::fetch_feed(const std::string& id, CurlHandle& cached_handl
 	}
 
 	if (!content.is_array()) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"TtRssApi::fetch_feed: content is not an array");
 		return f;
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"TtRssApi::fetch_feed: %" PRIu64 " items",
 		static_cast<uint64_t>(content.size()));
 
@@ -453,7 +453,7 @@ rsspp::Feed TtRssApi::fetch_feed(const std::string& id, CurlHandle& cached_handl
 			f.items.push_back(item);
 		}
 	} catch (json::exception& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"Exception occurred while parsing feeed: ",
 			e.what());
 	}
@@ -496,7 +496,7 @@ void TtRssApi::fetch_feeds_per_category(const json& cat,
 	}
 
 	cat_name = cat["title"];
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"TtRssApi::fetch_feeds_per_category: fetching id = %s title = "
 		"%s",
 		cat_id,

@@ -17,7 +17,7 @@ ListFormatter::ListFormatter(RegexManager* r, std::optional<Dialog> loc)
 
 void ListFormatter::add_line(const StflRichText& text)
 {
-	LOG(Level::DEBUG, "ListFormatter::add_line: `%s'", text.stfl_quoted());
+	LOG(Level::DEBUG_, "ListFormatter::add_line: `%s'", text.stfl_quoted());
 	set_line(UINT_MAX, text);
 }
 

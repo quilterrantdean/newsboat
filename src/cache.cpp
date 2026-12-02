@@ -25,7 +25,7 @@ inline void Cache::run_sql_impl(const std::string& query,
 	void* callback_argument,
 	bool do_throw)
 {
-	LOG(Level::DEBUG, "running query: %s", query);
+	LOG(Level::DEBUG_, "running query: %s", query);
 	const int rc = sqlite3_exec(
 			db, query.c_str(), callback, callback_argument, nullptr);
 	if (rc != SQLITE_OK) {
@@ -261,7 +261,7 @@ Cache::Cache(const Filepath& cachefile, ConfigContainer& c)
 {
 	const int error = sqlite3_open(cachefile.to_locale_string().c_str(), &db);
 	if (error != SQLITE_OK) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"couldn't sqlite3_open(%s): error = %d",
 			cachefile,
 			error);
@@ -411,7 +411,7 @@ void Cache::populate_tables()
 	if (version.major > utils::newsboat_major_version()) {
 		const std::string msg =
 			"Database schema isn't supported because it's too new";
-		LOG(Level::ERROR, msg);
+		LOG(Level::ERROR_, msg);
 		throw std::runtime_error(msg);
 	}
 
@@ -457,7 +457,7 @@ void Cache::fetch_lastmodified(const std::string& feedurl,
 	run_sql(query, lastmodified_callback, &result);
 	t = result.lastmodified;
 	etag = result.etag;
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"Cache::fetch_lastmodified: t = %" PRId64 " etag = %s",
 		// On GCC, `time_t` is `long int`, which is at least 32 bits. On
 		// x86_64, it's 64 bits. Thus, this cast is either a no-op, or an
@@ -525,7 +525,7 @@ void Cache::externalize_rssfeed(RssFeed& feed,
 	run_sql(query, count_callback, &count_cbh);
 
 	const int count = count_cbh.count();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"Cache::externalize_rss_feed: rss_feeds with rssurl = '%s': "
 		"found "
 		"%d",
@@ -654,7 +654,7 @@ std::shared_ptr<RssFeed> Cache::internalize_rssfeed(std::string rssurl,
 				return ign->matches(item.get());
 			} catch (const MatcherException& ex)
 			{
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"oops, Matcher exception: %s",
 					ex.what());
 				return false;
@@ -740,7 +740,7 @@ std::vector<std::shared_ptr<RssItem>> Cache::search_for_items(
 			return ign.matches(item.get());
 		} catch (const MatcherException& ex)
 		{
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"Cache::search_for_items: oops, Matcher exception: %s",
 				ex.what());
 			return false;
@@ -818,7 +818,7 @@ std::vector<std::string> Cache::cleanup_cache(std::vector<std::shared_ptr<RssFee
 	 * the configuration file.
 	 */
 	if (always_clean || cfg.get_configvalue_as_bool("cleanup-on-quit")) {
-		LOG(Level::DEBUG, "Cache::cleanup_cache: cleaning up cache...");
+		LOG(Level::DEBUG_, "Cache::cleanup_cache: cleaning up cache...");
 
 		std::string cleanup_rss_feeds_statement(
 			"DELETE FROM rss_feed WHERE rssurl NOT IN ");
@@ -840,7 +840,7 @@ std::vector<std::string> Cache::cleanup_cache(std::vector<std::shared_ptr<RssFee
 			run_sql(cleanup_read_items_statement);
 		}
 	} else {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Cache::cleanup_cache: NOT cleaning up cache...");
 
 		std::string query = (
@@ -883,7 +883,7 @@ void Cache::update_rssitem_unlocked(RssItem& item,
 					item.guid());
 			run_sql(query, single_string_callback, &content);
 			if (content != description.text) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"Cache::update_rssitem_unlocked: '%s' "
 					"is "
 					"different from '%s'",
@@ -1083,7 +1083,7 @@ void Cache::remove_old_deleted_items(RssFeed* feed)
 	}
 
 	if (guids.empty()) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Cache::remove_old_deleted_items: not cleaning up "
 			"anything because last reload brought no new items "
 			"(detected no changes)");
@@ -1156,7 +1156,7 @@ void Cache::clean_old_articles()
 		const std::string query(prepare_query(
 				"DELETE FROM rss_item WHERE pubDate < %d", old_date) + flag_exclusions);
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Cache::clean_old_articles: about to delete articles "
 			"with a pubDate older than %" PRId64,
 			// On GCC, `time_t` is `long int`, which is at least 32 bits long
@@ -1166,7 +1166,7 @@ void Cache::clean_old_articles()
 			static_cast<int64_t>(old_date));
 		run_sql(query);
 	} else {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Cache::clean_old_articles: days == 0, not cleaning up "
 			"anything");
 	}

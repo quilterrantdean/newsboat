@@ -71,14 +71,14 @@ std::optional<QueueLoader::CategorizedDownloads> QueueLoader::categorize_downloa
 		case DlStatus::READY:
 		case DlStatus::PLAYED:
 		case DlStatus::RENAME_FAILED:
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"QueueLoader::reload: storing %s to new vector",
 				dl.url());
 			keep_entry = true;
 			break;
 		case DlStatus::FINISHED:
 			if (!also_remove_finished) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"QueueLoader::reload: storing %s to new vector",
 					dl.url());
 				keep_entry = true;
@@ -86,7 +86,7 @@ std::optional<QueueLoader::CategorizedDownloads> QueueLoader::categorize_downloa
 			break;
 		case DlStatus::DELETED:
 			if (!also_remove_deleted) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"QueueLoader::reload: storing %s to new vector",
 					dl.url());
 				keep_entry = true;
@@ -156,7 +156,7 @@ void QueueLoader::update_from_queue_file(CategorizedDownloads& downloads) const
 			continue;
 		}
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"QueueLoader::reload: loaded `%s' from queue file",
 			line);
 
@@ -284,7 +284,7 @@ const
 		LOG(Level::INFO, "Deleting file %s", filename);
 		if (std::remove(filename.to_locale_string().c_str()) != 0) {
 			if (errno != ENOENT) {
-				LOG(Level::ERROR,
+				LOG(Level::ERROR_,
 					"Failed to delete file %s, error code: %d (%s)",
 					filename, errno, strerror(errno));
 			}

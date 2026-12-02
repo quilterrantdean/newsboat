@@ -40,7 +40,7 @@ bool Matcher::parse(const std::string& expr)
 		errmsg = utils::wstr2str(p.get_error());
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"Matcher::parse: parsing `%s' succeeded: %d",
 		expr,
 		b ? 1 : 0);

@@ -153,7 +153,7 @@ std::vector<std::string> utils::tokenize_nl(const std::string& str,
 	std::string::size_type pos = str.find_first_of(delimiters, last_pos);
 	unsigned int i;
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"utils::tokenize_nl: last_pos = %" PRIu64,
 		static_cast<uint64_t>(last_pos));
 	if (last_pos != std::string::npos) {
@@ -168,11 +168,11 @@ std::vector<std::string> utils::tokenize_nl(const std::string& str,
 
 	while (std::string::npos != pos || std::string::npos != last_pos) {
 		tokens.push_back(str.substr(last_pos, pos - last_pos));
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"utils::tokenize_nl: substr = %s",
 			str.substr(last_pos, pos - last_pos));
 		last_pos = str.find_first_not_of(delimiters, pos);
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"utils::tokenize_nl: pos - last_pos = %" PRIu64,
 			static_cast<uint64_t>(last_pos - pos));
 		for (i = 0; last_pos != std::string::npos &&
@@ -340,10 +340,10 @@ std::string utils::retrieve_url(const std::string& url,
 			errmsg.pop_back();
 		}
 
-		LOG(Level::ERROR, "%s: LibCURL error (%d): %s", logprefix.str(), res, errmsg);
+		LOG(Level::ERROR_, "%s: LibCURL error (%d): %s", logprefix.str(), res, errmsg);
 		buf = "";
 	} else {
-		LOG(Level::DEBUG, "%s: %s", logprefix.str(), buf);
+		LOG(Level::DEBUG_, "%s: %s", logprefix.str(), buf);
 	}
 
 	// Reset ERRORBUFFER: has to be valid for the whole lifetime of the handle
@@ -607,7 +607,7 @@ void utils::set_common_curl_options(CurlHandle& handle, ConfigContainer& cfg)
 		const std::string proxytype =
 			cfg.get_configvalue("proxy-type");
 		if (proxytype != "") {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"utils::set_common_curl_options: "
 				"proxytype "
 				"= %s",
@@ -707,7 +707,7 @@ std::string utils::unescape_url(const std::string& url)
 	bool success = false;
 	const auto result = utils::bridged::unescape_url(url, success);
 	if (!success) {
-		LOG(Level::DEBUG, "Rust failed to unescape url: %s", url );
+		LOG(Level::DEBUG_, "Rust failed to unescape url: %s", url );
 		throw std::runtime_error("unescaping url failed");
 	} else {
 		return std::string(result);
@@ -865,7 +865,7 @@ static void openssl_mth_locking_function(int mode, int n, const char* file,
 	int line)
 {
 	if (n < 0 || n >= openssl_mutexes_size) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"openssl_mth_locking_function: index is out of bounds "
 			"(called by %s:%d)",
 			file,
@@ -873,10 +873,10 @@ static void openssl_mth_locking_function(int mode, int n, const char* file,
 		return;
 	}
 	if (mode & CRYPTO_LOCK) {
-		LOG(Level::DEBUG, "OpenSSL lock %d: %s:%d", n, file, line);
+		LOG(Level::DEBUG_, "OpenSSL lock %d: %s:%d", n, file, line);
 		openssl_mutexes[n].lock();
 	} else {
-		LOG(Level::DEBUG, "OpenSSL unlock %d: %s:%d", n, file, line);
+		LOG(Level::DEBUG_, "OpenSSL unlock %d: %s:%d", n, file, line);
 		openssl_mutexes[n].unlock();
 	}
 }

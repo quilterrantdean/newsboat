@@ -196,13 +196,13 @@ int View::run()
 			continue;
 		}
 
-		LOG(Level::DEBUG, "View::run: event = %s", event.name);
+		LOG(Level::DEBUG_, "View::run: event = %s", event.name);
 
 		const auto key_combination = KeyCombination::from_bindkey(event.name);
 		if (have_macroprefix) {
 			have_macroprefix = false;
 			status_line.show_message("");
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"View::run: running macro `%s'",
 				event.name);
 			run_commands(keys->get_macro(key_combination), BindingType::Macro);
@@ -259,7 +259,7 @@ void View::run_modal(std::shared_ptr<FormAction> f)
 
 		fa->draw_form();
 		const auto event = fa->wait_for_event();
-		LOG(Level::DEBUG, "View::run: event = %s", event.name);
+		LOG(Level::DEBUG_, "View::run: event = %s", event.name);
 		if (event.name.empty() || event.name == "TIMEOUT") {
 			continue;
 		}
@@ -345,7 +345,7 @@ Filepath View::get_filename_suggestion(const std::string& s)
 		retval = Filepath::from_locale_string(suggestion);
 		retval.add_extension("txt");
 	}
-	LOG(Level::DEBUG, "View::get_filename_suggestion: %s -> %s", s, retval);
+	LOG(Level::DEBUG_, "View::get_filename_suggestion: %s -> %s", s, retval);
 	return retval;
 }
 
@@ -437,7 +437,7 @@ void View::update_visible_feeds(std::vector<std::shared_ptr<RssFeed>> feeds)
 	} catch (const MatcherException& e) {
 		status_line.show_message(strprintf::fmt(
 				_("Error: applying the filter failed: %s"), e.what()));
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::update_visible_feeds: inside catch: %s",
 			e.what());
 	}
@@ -471,7 +471,7 @@ void View::set_tags(const std::vector<std::string>& t)
 void View::push_searchresult(std::vector<std::shared_ptr<RssItem>> items,
 	const std::string& phrase)
 {
-	LOG(Level::DEBUG, "View::push_searchresult: pushing search result");
+	LOG(Level::DEBUG_, "View::push_searchresult: pushing search result");
 	if (items.empty()) {
 		status_line.show_error(_("No results."));
 		return;
@@ -532,7 +532,7 @@ void View::push_itemlist(unsigned int pos)
 {
 	std::shared_ptr<RssFeed> feed =
 		ctrl.get_feedcontainer().get_feed(pos);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"View::push_itemlist: retrieved feed at position %d",
 		pos);
 	auto itemlist = push_itemlist(feed);
@@ -688,7 +688,7 @@ std::string View::select_filter(const std::vector<FilterNameExprPair>& filters)
 
 char View::confirm(const std::string& prompt, const std::string& charset)
 {
-	LOG(Level::DEBUG, "View::confirm: charset = %s", charset);
+	LOG(Level::DEBUG_, "View::confirm: charset = %s", charset);
 
 	std::shared_ptr<FormAction> f = get_current_formaction();
 	// Push empty formaction so our status message is not overwritten on form `f`
@@ -700,19 +700,19 @@ char View::confirm(const std::string& prompt, const std::string& charset)
 	do {
 		f->draw_form();
 		const auto event =f->wait_for_event();
-		LOG(Level::DEBUG, "View::confirm: event = %s", event.name);
+		LOG(Level::DEBUG_, "View::confirm: event = %s", event.name);
 		if (event.name.empty() || event.name == "TIMEOUT") {
 			continue;
 		}
 		if (event.name == "ESC" || event.name == "ENTER") {
 			result = 0;
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"View::confirm: user pressed ESC or ENTER, we "
 				"cancel confirmation dialog");
 			break;
 		}
 		result = keys->get_key(event.name);
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::confirm: key = %c (%u)",
 			result,
 			result);
@@ -755,7 +755,7 @@ bool View::get_random_unread(ItemListFormAction& itemlist,
 		return false;
 	}
 	if (feedlist_form->jump_to_random_unread_feed(feedpos)) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::get_random_unread: found feed with unread "
 			"articles");
 		if (!try_prepare_query_feed(feedlist_form->get_feed())) {
@@ -780,10 +780,10 @@ bool View::get_previous_unread(ItemListFormAction& itemlist,
 	ItemViewFormAction* itemview)
 {
 	unsigned int feedpos;
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"View::get_previous_unread: trying to find previous unread");
 	if (itemlist.jump_to_previous_unread_item(false)) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::get_previous_unread: found unread article in "
 			"same "
 			"feed");
@@ -794,11 +794,11 @@ bool View::get_previous_unread(ItemListFormAction& itemlist,
 		}
 		return true;
 	} else if (cfg->get_configvalue_as_bool("goto-next-feed") == false) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::get_previous_unread: goto-next-feed = false");
 		status_line.show_error(_("No unread items."));
 	} else if (feedlist_form->jump_to_previous_unread_feed(feedpos)) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::get_previous_unread: found feed with unread "
 			"articles");
 		if (!try_prepare_query_feed(feedlist_form->get_feed())) {
@@ -853,9 +853,9 @@ bool View::get_next_unread(ItemListFormAction& itemlist,
 	ItemViewFormAction* itemview)
 {
 	unsigned int feedpos;
-	LOG(Level::DEBUG, "View::get_next_unread: trying to find next unread");
+	LOG(Level::DEBUG_, "View::get_next_unread: trying to find next unread");
 	if (itemlist.jump_to_next_unread_item(false)) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::get_next_unread: found unread article in same "
 			"feed");
 		if (itemview) {
@@ -865,11 +865,11 @@ bool View::get_next_unread(ItemListFormAction& itemlist,
 		}
 		return true;
 	} else if (cfg->get_configvalue_as_bool("goto-next-feed") == false) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::get_next_unread: goto-next-feed = false");
 		status_line.show_error(_("No unread items."));
 	} else if (feedlist_form->jump_to_next_unread_feed(feedpos)) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::get_next_unread: found feed with unread "
 			"articles");
 		if (!try_prepare_query_feed(feedlist_form->get_feed())) {
@@ -895,7 +895,7 @@ bool View::get_previous(ItemListFormAction& itemlist,
 {
 	unsigned int feedpos;
 	if (itemlist.jump_to_previous_item(false)) {
-		LOG(Level::DEBUG, "View::get_previous: article in same feed");
+		LOG(Level::DEBUG_, "View::get_previous: article in same feed");
 		if (itemview) {
 			itemview->set_feed(itemlist.get_feed());
 			itemview->set_guid(itemlist.get_guid());
@@ -903,10 +903,10 @@ bool View::get_previous(ItemListFormAction& itemlist,
 		}
 		return true;
 	} else if (cfg->get_configvalue_as_bool("goto-next-feed") == false) {
-		LOG(Level::DEBUG, "View::get_previous: goto-next-feed = false");
+		LOG(Level::DEBUG_, "View::get_previous: goto-next-feed = false");
 		status_line.show_error(_("Already on first item."));
 	} else if (feedlist_form->jump_to_previous_feed(feedpos)) {
-		LOG(Level::DEBUG, "View::get_previous: previous feed");
+		LOG(Level::DEBUG_, "View::get_previous: previous feed");
 		if (!try_prepare_query_feed(feedlist_form->get_feed())) {
 			return false;
 		}
@@ -929,7 +929,7 @@ bool View::get_next(ItemListFormAction& itemlist, ItemViewFormAction* itemview)
 {
 	unsigned int feedpos;
 	if (itemlist.jump_to_next_item(false)) {
-		LOG(Level::DEBUG, "View::get_next: article in same feed");
+		LOG(Level::DEBUG_, "View::get_next: article in same feed");
 		if (itemview) {
 			itemview->set_feed(itemlist.get_feed());
 			itemview->set_guid(itemlist.get_guid());
@@ -937,10 +937,10 @@ bool View::get_next(ItemListFormAction& itemlist, ItemViewFormAction* itemview)
 		}
 		return true;
 	} else if (cfg->get_configvalue_as_bool("goto-next-feed") == false) {
-		LOG(Level::DEBUG, "View::get_next: goto-next-feed = false");
+		LOG(Level::DEBUG_, "View::get_next: goto-next-feed = false");
 		status_line.show_error(_("Already on last item."));
 	} else if (feedlist_form->jump_to_next_feed(feedpos)) {
-		LOG(Level::DEBUG, "View::get_next: next feed");
+		LOG(Level::DEBUG_, "View::get_next: next feed");
 		if (!try_prepare_query_feed(feedlist_form->get_feed())) {
 			return false;
 		}
@@ -992,7 +992,7 @@ bool View::get_prev_feed(ItemListFormAction& itemlist)
 void View::prepare_query_feed(std::shared_ptr<RssFeed> feed)
 {
 	if (feed->is_query_feed()) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"View::prepare_query_feed: %s",
 			feed->rssurl());
 
@@ -1111,7 +1111,7 @@ void View::apply_colors_to_all_formactions()
 
 void View::apply_colors(std::shared_ptr<FormAction> fa)
 {
-	LOG(Level::DEBUG, "View::apply_colors: fa = %s", dialog_name(fa->id()));
+	LOG(Level::DEBUG_, "View::apply_colors: fa = %s", dialog_name(fa->id()));
 
 	const auto styles = colorman.get_stfl_styles();
 	for (const auto& [name, value] : styles) {
@@ -1178,7 +1178,7 @@ bool View::handle_event(const Event& event,
 	std::shared_ptr<FormAction> fa)
 {
 	if (is_inside_qna) {
-		LOG(Level::DEBUG, "View::handle_event: we're inside QNA input");
+		LOG(Level::DEBUG_, "View::handle_event: we're inside QNA input");
 		fa->handle_qna_event(event, is_inside_cmdline);
 
 		return true;
@@ -1200,7 +1200,7 @@ void View::handle_resize()
 
 void View::ctrl_c_action(int /* sig */)
 {
-	LOG(Level::DEBUG, "caught SIGINT");
+	LOG(Level::DEBUG_, "caught SIGINT");
 	ctrl_c_hit = true;
 }
 

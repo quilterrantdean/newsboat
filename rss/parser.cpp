@@ -131,7 +131,7 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 	}
 
 	ret = curl_easy_perform(easyhandle.ptr());
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"Parser::parse_url: ret = %d (%s)",
 		ret,
 		curl_easy_strerror(ret));
@@ -143,7 +143,7 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 	// such as ret == CURLE_COULDNT_RESOLVE_HOST, we obviously did not receive
 	// an HTTP response.
 	if (infoOk == CURLE_OK && status > 0) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Parser::parse_url: got HTTP %" PRIi64 " response",
 			// `status` is `long`, which is at least 32 bits, and on x86_64
 			// it's actually 64 bits. Thus casting to `int64_t` is either
@@ -155,7 +155,7 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 	if (etag_headers.size() >= 1) {
 		std::string etag = etag_headers.back();
 		utils::trim(etag);
-		LOG(Level::DEBUG, "Parser::parse_url: got etag %s", etag);
+		LOG(Level::DEBUG_, "Parser::parse_url: got etag %s", etag);
 		et = etag;
 	}
 
@@ -164,10 +164,10 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 		const std::string header_value = last_modified_headers.back();
 		time_t time = curl_getdate(header_value.c_str(), nullptr);
 		if (time == -1) {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"Parser::parse_url: last-modified %s (curl_getdate FAILED)", header_value);
 		} else {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"Parser::parse_url: got last-modified %s (%" PRId64 ")",
 				header_value,
 				// On GCC, `time_t` is `long int`, which is at least 32 bits.
@@ -183,7 +183,7 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 	if (content_type_headers.size() >= 1) {
 		std::string header_value = content_type_headers.back();
 		utils::trim(header_value);
-		LOG(Level::DEBUG, "Parser::parse_url: got content type %s", header_value);
+		LOG(Level::DEBUG_, "Parser::parse_url: got content type %s", header_value);
 		const auto input = std::vector<uint8_t>(header_value.begin(), header_value.end());
 		charset_content_type = charencoding::charset_from_content_type_header(input);
 	}
@@ -194,7 +194,7 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 	}
 
 	if (ret != 0) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"Parser::parse_url: curl_easy_perform returned "
 			"err "
 			"%d: %s",
@@ -219,7 +219,7 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 	}
 
 	std::string buf = curlDataReceiver->get_data();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"Parser::parse_url: retrieved data for %s: %s",
 		url,
 		buf);
@@ -241,7 +241,7 @@ nonstd::expected<Feed, Parser::Error> Parser::parse_url(const std::string& url,
 	}
 
 	if (buf.length() > 0) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Parser::parse_url: handing over data to "
 			"parse_buffer()");
 		return parse_buffer(buf, url, charset);
@@ -255,9 +255,9 @@ Feed Parser::parse_buffer(const std::string& buffer, const std::string& url,
 {
 	doc = nullptr;
 	if (charset.has_value()) {
-		LOG(Level::DEBUG, "Parser::parse_buffer: convert from %s to utf-8", charset.value());
+		LOG(Level::DEBUG_, "Parser::parse_buffer: convert from %s to utf-8", charset.value());
 		const auto buffer_utf8 = utils::convert_text(buffer, "utf-8", charset.value());
-		LOG(Level::DEBUG, "Parser::parse_buffer: parse xml in utf-8 encoding (length: %zu)",
+		LOG(Level::DEBUG_, "Parser::parse_buffer: parse xml in utf-8 encoding (length: %zu)",
 			buffer_utf8.length());
 		doc = xmlReadMemory(buffer_utf8.c_str(),
 				buffer_utf8.length(),
@@ -267,7 +267,7 @@ Feed Parser::parse_buffer(const std::string& buffer, const std::string& url,
 	}
 
 	if (doc == nullptr) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Parser::parse_buffer: parse xml with encoding auto-detection (length: %zu)",
 			buffer.length());
 		doc = xmlReadMemory(buffer.c_str(),

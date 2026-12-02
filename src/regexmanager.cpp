@@ -220,7 +220,7 @@ std::string RegexManager::get_attrs_stfl_string(Dialog location,
 			attrstr.append(strprintf::fmt("@style_%u_focus:%s ", i, text_style));
 		}
 	}
-	LOG(Level::DEBUG, "RegexManager::get_attrs_stfl_string(%s, %s): %s", dialog_name(location),
+	LOG(Level::DEBUG_, "RegexManager::get_attrs_stfl_string(%s, %s): %s", dialog_name(location),
 		hasFocus ? "true" : "false", attrstr);
 	return attrstr;
 }

@@ -4,7 +4,9 @@
 #include <ncurses.h>
 #include <sstream>
 #include <string>
+#ifndef _WIN32
 #include <sys/utsname.h>
+#endif
 #include <utility>
 #include <vector>
 
@@ -216,12 +218,16 @@ void print_version(const std::string& argv0, unsigned int level)
 			<< std::endl;
 		ss << std::endl;
 
-		struct utsname xuts;
-		uname(&xuts);
 		ss << PROGRAM_NAME << " " << utils::program_version()
 			<< std::endl;
+#ifdef _WIN32
+		ss << "System: Windows (x86)" << std::endl;
+#else
+		struct utsname xuts;
+		uname(&xuts);
 		ss << "System: " << xuts.sysname << " " << xuts.release
 			<< " (" << xuts.machine << ")" << std::endl;
+#endif
 #if defined(__GNUC__) && defined(__VERSION__)
 		ss << "Compiler: g++ " << __VERSION__ << std::endl;
 #endif

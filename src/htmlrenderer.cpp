@@ -1244,7 +1244,7 @@ void HtmlRenderer::render_table(const HtmlRenderer::Table& table,
 				if (idx < table.rows[row]
 					.cells[cell]
 					.text.size()) {
-					LOG(Level::DEBUG,
+					LOG(Level::DEBUG_,
 						"row = %" PRIu64 " cell = %" PRIu64 " text = %s",
 						static_cast<uint64_t>(row),
 						static_cast<uint64_t>(cell),
@@ -1269,7 +1269,7 @@ void HtmlRenderer::render_table(const HtmlRenderer::Table& table,
 						reference_width +=
 							cell_widths[ic] + 1;
 				}
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"cell_width = %" PRIu64 " reference_width = %" PRIu64,
 					static_cast<uint64_t>(cell_width),
 					static_cast<uint64_t>(reference_width));
