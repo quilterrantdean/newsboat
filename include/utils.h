@@ -17,6 +17,12 @@
 
 #include "libnewsboat-ffi/src/utils.rs.h" // IWYU pragma: export
 
+// Some Windows headers/dependencies may expose `utils` as a macro. Keep it
+// from erasing the namespace identifier below or subsequent qualified calls.
+#ifdef utils
+#undef utils
+#endif
+
 namespace newsboat {
 
 class CurlHandle;
