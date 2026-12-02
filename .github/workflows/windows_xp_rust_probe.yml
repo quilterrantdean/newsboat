@@ -266,7 +266,24 @@ jobs:
           suppress-deprecation-warnings: msystem-mingw32
 
       - name: Install the 32-bit MinGW dependencies
-        run: pacman -Sy --needed --noconfirm base-devel git mingw-w64-i686-toolchain mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-json-c mingw-w64-i686-libiconv mingw-w64-i686-libxml2 mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3
+        run: |
+          set +e
+          output="$(pacman -Sy --needed --noconfirm base-devel git mingw-w64-i686-toolchain mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-json-c mingw-w64-i686-libiconv mingw-w64-i686-libxml2 mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 2>&1)"
+          status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### MinGW32 dependency installation diagnostics'
+              printf '%s\n' "$output" | tail -n 60 | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=MinGW32 dependency install::$escaped"
+            done <<EOF
+          $output
+          EOF
+          fi
+          exit "$status"
 
       - name: Install the 32-bit Windows Rust target
         uses: dtolnay/rust-toolchain@stable
