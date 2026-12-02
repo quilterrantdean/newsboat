@@ -134,7 +134,7 @@ jobs:
 
           if ($checkExit -ne 0) {
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Cargo check for libnewsboat on i686-pc-windows-msvc currently exits $checkExit. This diagnostic step is non-blocking while platform support is being added."
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Cargo check for libnewsboat on i686-pc-windows-msvc failed with exit code $checkExit."
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ""
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "First compiler errors:"
             $ansi = [char]27
@@ -159,4 +159,4 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat passes cargo check for i686-pc-windows-msvc."
             Write-Output "::notice title=Windows Rust porting audit::libnewsboat passes cargo check for i686-pc-windows-msvc."
           }
-          exit 0
+          exit $checkExit
