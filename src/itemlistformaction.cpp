@@ -3,7 +3,6 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
-#include <langinfo.h>
 #include <optional>
 #include <sstream>
 #include <string>

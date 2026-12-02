@@ -5,12 +5,10 @@
 #include <cstdint>
 #include <cstring>
 #include <ncurses.h>
-#include <dirent.h>
-#include <grp.h>
-#include <pwd.h>
+#include <filesystem>
+#include <system_error>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <unistd.h>
 
 #include "config.h"
 #include "fmtstrformatter.h"
@@ -20,6 +18,17 @@
 #include "view.h"
 
 namespace newsboat {
+
+namespace {
+
+int change_directory(const Filepath& path)
+{
+	std::error_code error;
+	std::filesystem::current_path(path.to_locale_string(), error);
+	return error ? -1 : 0;
+}
+
+} // namespace
 
 FileBrowserFormAction::FileBrowserFormAction(View& vv,
 	std::string formstr,
@@ -64,7 +73,7 @@ bool FileBrowserFormAction::process_operation(Operation op,
 				const auto selection = id_at_position[selected_position];
 				switch (selection.filetype) {
 				case file_system::FileType::Directory: {
-					const int status = ::chdir(selection.name.to_locale_string().c_str());
+					const int status = change_directory(selection.name);
 					LOG(Level::DEBUG,
 						"FileBrowserFormAction:OP_OPEN: chdir(%s) = %i",
 						selection.name,
@@ -97,13 +106,15 @@ bool FileBrowserFormAction::process_operation(Operation op,
 					if (!filename.empty()) {
 						auto fn = utils::getcwd();
 						fn.push(Filepath::from_utf8_string(filename));
-						struct stat sbuf;
 						/*
 						 * this check is very important, as people will
 						 * kill us if they accidentaly overwrote their
 						 * files with no further warning...
 						 */
-						if (::stat(fn.to_locale_string().c_str(), &sbuf) != -1) {
+						std::error_code filesystem_error;
+						const bool file_exists = std::filesystem::exists(
+								fn.to_locale_string(), filesystem_error);
+						if (file_exists && !filesystem_error) {
 							f.set_focus("files");
 							if (v.confirm(
 									strprintf::fmt(
@@ -230,25 +241,20 @@ void FileBrowserFormAction::update_title(const Filepath& working_directory)
 std::vector<Filepath> get_sorted_filelist()
 {
 	std::vector<Filepath> ret;
-
-	const auto cwdtmp = utils::getcwd();
-
-	DIR* dirp = ::opendir(cwdtmp.to_locale_string().c_str());
-	if (dirp) {
-		struct dirent* de = ::readdir(dirp);
-		while (de) {
-			if (strcmp(de->d_name, ".") != 0 &&
-				strcmp(de->d_name, "..") != 0) {
-				ret.push_back(Filepath::from_locale_string(de->d_name));
-			}
-			de = ::readdir(dirp);
+	const auto cwd = std::filesystem::path(utils::getcwd().to_locale_string());
+	std::error_code error;
+	for (std::filesystem::directory_iterator it(cwd, error), end;
+		!error && it != end;
+		it.increment(error)) {
+		const auto name = it->path().filename().string();
+		if (name != "." && name != "..") {
+			ret.push_back(Filepath::from_locale_string(name));
 		}
-		::closedir(dirp);
 	}
 
 	std::sort(ret.begin(), ret.end());
 
-	if (cwdtmp != "/"_path) {
+	if (utils::getcwd() != "/"_path) {
 		ret.emplace(ret.begin(), ".."_path);
 	}
 
@@ -258,34 +264,27 @@ std::vector<Filepath> get_sorted_filelist()
 std::vector<Filepath> get_sorted_dirlist()
 {
 	std::vector<Filepath> ret;
-
-	const auto cwdtmp = utils::getcwd();
-
-	DIR* dirp = ::opendir(cwdtmp.to_locale_string().c_str());
-	if (dirp) {
-		struct dirent* de = ::readdir(dirp);
-		while (de) {
-			if (strcmp(de->d_name, ".") != 0 &&
-				strcmp(de->d_name, "..") != 0) {
-				struct stat sb;
-				auto entry = Filepath::from_locale_string(de->d_name);
-				const auto dpath = cwdtmp.join(entry);
-				if (::lstat(dpath.to_locale_string().c_str(), &sb) == 0) {
-					const auto ftype = file_system::mode_to_filetype(sb.st_mode);
-					if (ftype == file_system::FileType::Directory) {
-						ret.emplace_back(std::move(entry));
-					}
-				}
-			}
-
-			de = ::readdir(dirp);
+	const auto cwd = std::filesystem::path(utils::getcwd().to_locale_string());
+	std::error_code error;
+	for (std::filesystem::directory_iterator it(cwd, error), end;
+		!error && it != end;
+		it.increment(error)) {
+		const auto name = it->path().filename().string();
+		if (name == "." || name == "..") {
+			continue;
 		}
-		::closedir(dirp);
+		auto status = it->symlink_status(error);
+		if (!error && std::filesystem::is_directory(status)) {
+			ret.push_back(Filepath::from_locale_string(name));
+		}
+		if (error) {
+			error.clear();
+		}
 	}
 
 	std::sort(ret.begin(), ret.end());
 
-	if (cwdtmp != "/"_path) {
+	if (utils::getcwd() != "/"_path) {
 		ret.emplace(ret.begin(), ".."_path);
 	}
 
@@ -360,7 +359,7 @@ void FileBrowserFormAction::init()
 
 	LOG(Level::DEBUG, "view::filebrowser: save-path is '%s'", save_path);
 
-	const int status = ::chdir(save_path.to_locale_string().c_str());
+	const int status = change_directory(save_path);
 	LOG(Level::DEBUG, "view::filebrowser: chdir(%s) = %i", save_path, status);
 
 	std::string filenametext;

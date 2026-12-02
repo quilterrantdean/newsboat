@@ -4,10 +4,8 @@
 #include <cinttypes>
 #include <cstring>
 #include <curl/curl.h>
-#include <langinfo.h>
 #include <random>
 #include <string.h>
-#include <sys/utsname.h>
 #include <time.h>
 
 #include "cache.h"

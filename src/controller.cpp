@@ -8,20 +8,12 @@
 #include <curl/curl.h>
 #include <fstream>
 #include <iostream>
-#include <langinfo.h>
-#include <libgen.h>
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <libxml/xmlsave.h>
 #include <libxml/xmlversion.h>
 #include <memory>
-#include <pwd.h>
 #include <signal.h>
-#include <sys/stat.h>
-#include <sys/time.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include "cliargsparser.h"
 #include "colormanager.h"
@@ -49,6 +41,7 @@
 #include "oldreaderapi.h"
 #include "oldreaderurlreader.h"
 #include "opml.h"
+#include "platform.h"
 #include "opmlurlreader.h"
 #include "regexmanager.h"
 #include "remoteapi.h"
@@ -64,6 +57,7 @@
 
 namespace newsboat {
 
+#ifndef _WIN32
 void sighup_action(int /* sig */)
 {
 	LOG(Level::DEBUG, "caught SIGHUP");
@@ -75,6 +69,7 @@ void ignore_signal(int sig)
 {
 	LOG(Level::WARN, "caught signal %d but ignored it", sig);
 }
+#endif
 
 Controller::Controller(ConfigPaths& configpaths)
 	: v(0)
@@ -92,8 +87,10 @@ void Controller::set_view(View* vv)
 int Controller::run(const CliArgsParser& args)
 {
 	::signal(SIGINT, View::ctrl_c_action);
+#ifndef _WIN32
 	::signal(SIGPIPE, ignore_signal);
 	::signal(SIGHUP, sighup_action);
+#endif
 
 	refresh_on_start = args.refresh_on_start();
 
@@ -135,7 +132,8 @@ int Controller::run(const CliArgsParser& args)
 		return import_opml(args.importfile(), configpaths.url_file());
 	}
 
-	LOG(Level::INFO, "nl_langinfo(CODESET): %s", nl_langinfo(CODESET));
+	const auto codeset = locale_codeset();
+	LOG(Level::INFO, "locale codeset: %s", codeset.c_str());
 
 	if (!args.do_export()) {
 		if (!args.silent())

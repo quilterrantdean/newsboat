@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <cstring>
 #include <iostream>
-#include <libgen.h>
 #include <sstream>
 
 #include "config.h"

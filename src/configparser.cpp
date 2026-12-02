@@ -1,8 +1,6 @@
 #include "configparser.h"
 
 #include <algorithm>
-#include <pwd.h>
-#include <sys/types.h>
 
 #include "config.h"
 #include "configexception.h"

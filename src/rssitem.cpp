@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cinttypes>
-#include <langinfo.h>
 
 #include "cache.h"
 #include "dbexception.h"

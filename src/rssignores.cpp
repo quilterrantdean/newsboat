@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <curl/curl.h>
-#include <langinfo.h>
-#include <sys/utsname.h>
 
 #include "cache.h"
 #include "config.h"

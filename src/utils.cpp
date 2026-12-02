@@ -7,19 +7,14 @@
 #include <cstring>
 #include <curl/curl.h>
 #include <cwchar>
-#include <fcntl.h>
-#include <iconv.h>
-#include <langinfo.h>
 #include <libxml/uri.h>
 #include <mutex>
 #include <ncurses.h>
-#include <pwd.h>
 #include <sstream>
 #include <stfl.h>
-#include <sys/param.h>
-#include <sys/types.h>
+#ifndef _WIN32
 #include <sys/utsname.h>
-#include <unistd.h>
+#endif
 
 #if HAVE_GCRYPT
 #include <gnutls/gnutls.h>
@@ -43,6 +38,7 @@ GCRY_THREAD_OPTION_PTHREAD_IMPL;
 #include "curlhandle.h"
 #include "links.h"
 #include "logger.h"
+#include "platform.h"
 #include "strprintf.h"
 
 using HTTPMethod = newsboat::utils::HTTPMethod;
@@ -448,8 +444,8 @@ std::string utils::preserve_quotes(const std::string& str)
 
 std::wstring utils::str2wstr(const std::string& str)
 {
-	const char* codeset = nl_langinfo(CODESET);
-	struct stfl_ipool* ipool = stfl_ipool_create(codeset);
+	const std::string codeset = locale_codeset();
+	struct stfl_ipool* ipool = stfl_ipool_create(codeset.c_str());
 	std::wstring result = stfl_ipool_towc(ipool, str.c_str());
 	stfl_ipool_destroy(ipool);
 	return result;
@@ -457,8 +453,7 @@ std::wstring utils::str2wstr(const std::string& str)
 
 std::string utils::wstr2str(const std::wstring& wstr)
 {
-	std::string codeset = nl_langinfo(CODESET);
-	codeset = translit(codeset, "WCHAR_T");
+	std::string codeset = translit(locale_codeset(), "WCHAR_T");
 	struct stfl_ipool* ipool = stfl_ipool_create(codeset.c_str());
 	std::string result = stfl_ipool_fromwc(ipool, wstr.c_str());
 	stfl_ipool_destroy(ipool);
@@ -474,6 +469,11 @@ std::string utils::get_useragent(ConfigContainer& cfgcont)
 {
 	std::string ua_pref = cfgcont.get_configvalue("user-agent");
 	if (ua_pref.length() == 0) {
+#ifdef _WIN32
+		return strprintf::fmt("%s/%s (Windows XP x86)",
+				PROGRAM_NAME,
+				utils::program_version());
+#else
 		struct utsname buf;
 		uname(&buf);
 		if (strcmp(buf.sysname, "Darwin") == 0) {
@@ -494,6 +494,7 @@ std::string utils::get_useragent(ConfigContainer& cfgcont)
 				utils::program_version(),
 				buf.sysname,
 				buf.machine);
+#endif
 	}
 	return ua_pref;
 }

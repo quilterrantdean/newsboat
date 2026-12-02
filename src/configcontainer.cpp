@@ -3,9 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <iostream>
-#include <pwd.h>
 #include <sstream>
-#include <sys/types.h>
 
 #include "config.h"
 #include "configparser.h"

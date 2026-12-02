@@ -1,19 +1,13 @@
 #include "view.h"
 
 #include <assert.h>
+#include <cstdio>
 #include <cstring>
-#include <dirent.h>
-#include <grp.h>
 #include <iostream>
-#include <libgen.h>
 #include <limits.h>
 #include <ncurses.h>
 #include <optional>
-#include <pwd.h>
 #include <string.h>
-#include <sys/param.h>
-#include <sys/types.h>
-#include <unistd.h>
 
 extern "C" {
 #include <stfl.h>
@@ -586,7 +580,7 @@ void View::push_itemview(std::shared_ptr<RssFeed> f,
 					_("Error while marking article as read: %s"),
 					e.what()));
 		}
-		::unlink(filename.to_locale_string().c_str());
+		std::remove(filename.to_locale_string().c_str());
 	}
 }
 

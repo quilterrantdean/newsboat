@@ -4,7 +4,6 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
-#include <langinfo.h>
 #include <string>
 
 #include "config.h"

@@ -3,10 +3,9 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <libgen.h>
-#include <unistd.h>
 
 #include "config.h"
 #include "configcontainer.h"
@@ -297,10 +296,8 @@ newsboat::Filepath QueueLoader::get_filename(const std::string& str) const
 {
 	auto fn = cfg.get_configvalue_as_filepath("download-path");
 
-	char buf[1024];
-	snprintf(buf, sizeof(buf), "%s", str.c_str());
-	char* base = basename(buf);
-	if (!base || strlen(base) == 0) {
+	const std::string base = std::filesystem::path(str).filename().string();
+	if (base.empty()) {
 		time_t t = time(nullptr);
 		const auto filename = utils::mt_strf_localtime("%Y-%b-%d-%H%M%S.unknown", t);
 		fn.push(Filepath::from_locale_string(filename));

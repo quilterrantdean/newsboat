@@ -2,12 +2,11 @@
 
 #include <cstring>
 #include <cinttypes>
+#include <cstdio>
 #include <curl/curl.h>
-#include <libgen.h>
+#include <filesystem>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <sys/utsname.h>
-#include <unistd.h>
 
 #include "curlhandle.h"
 #include "logger.h"
@@ -80,13 +79,8 @@ void PodDlThread::run()
 			"PodDlThread::run: stat failed: starting normal "
 			"download");
 
-		const auto filename_str = filename.to_locale_string();
-		// Have to copy the string into a vector in order to be able to
-		// get a char* pointer. std::string::c_str() won't do because it
-		// returns const char*, whereas ::dirname() needs non-const.
-		std::vector<char> directory(filename_str.begin(), filename_str.end());
-		directory.push_back('\0');
-		utils::mkdir_parents(Filepath::from_locale_string(dirname(&directory[0])));
+		const auto directory = std::filesystem::path(filename.to_locale_string()).parent_path();
+		utils::mkdir_parents(Filepath::from_locale_string(directory.string()));
 
 		f->open(filename.to_locale_string(), std::fstream::out);
 		dl->set_offset(0);
@@ -129,11 +123,11 @@ void PodDlThread::run()
 		} else if (dl->status() != DlStatus::CANCELLED) {
 			// attempt complete re-download
 			if (resumed_download) {
-				::unlink(filename.to_locale_string().c_str());
+				std::remove(filename.to_locale_string().c_str());
 				this->run();
 			} else {
 				dl->set_status(DlStatus::FAILED, curl_easy_strerror(success));
-				::unlink(filename.to_locale_string().c_str());
+				std::remove(filename.to_locale_string().c_str());
 			}
 		}
 	} else {
