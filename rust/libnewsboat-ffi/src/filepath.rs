@@ -1,6 +1,8 @@
 use cxx::{ExternType, type_id};
 use libnewsboat::filepath;
+#[cfg(unix)]
 use std::ffi::OsStr;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 
 // cxx doesn't allow to share types from other crates, so we have to wrap it
@@ -39,9 +41,11 @@ fn create_empty() -> Box<PathBuf> {
 }
 
 fn create(filepath: Vec<u8>) -> Box<PathBuf> {
-    let filepath: &OsStr = OsStrExt::from_bytes(&filepath);
-    let filepath = std::path::Path::new(filepath);
-    Box::new(PathBuf(filepath.to_path_buf()))
+    #[cfg(unix)]
+    let filepath = std::path::PathBuf::from(OsStrExt::from_bytes(&filepath));
+    #[cfg(windows)]
+    let filepath = std::path::PathBuf::from(String::from_utf8_lossy(&filepath).as_ref());
+    Box::new(PathBuf(filepath))
 }
 
 fn create_from_utf8(filepath: &str) -> Box<PathBuf> {
@@ -57,7 +61,10 @@ fn less_than(lhs: &PathBuf, rhs: &PathBuf) -> bool {
 }
 
 fn into_bytes(filepath: &PathBuf) -> Vec<u8> {
-    filepath.0.as_os_str().as_bytes().to_owned()
+    #[cfg(unix)]
+    return filepath.0.as_os_str().as_bytes().to_owned();
+    #[cfg(windows)]
+    filepath.0.to_string_lossy().into_owned().into_bytes()
 }
 
 fn display(filepath: &PathBuf) -> String {
@@ -77,7 +84,12 @@ fn is_absolute(filepath: &PathBuf) -> bool {
 }
 
 fn set_extension(filepath: &mut PathBuf, extension: Vec<u8>) -> bool {
-    filepath.0.set_extension(OsStr::from_bytes(&extension))
+    #[cfg(unix)]
+    return filepath.0.set_extension(OsStr::from_bytes(&extension));
+    #[cfg(windows)]
+    filepath
+        .0
+        .set_extension(String::from_utf8_lossy(&extension).as_ref())
 }
 
 fn add_extension(filepath: &mut PathBuf, extension: Vec<u8>) -> bool {

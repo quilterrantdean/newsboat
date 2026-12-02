@@ -3,6 +3,7 @@ use cxx::{ExternType, type_id};
 use crate::filepath::PathBuf;
 use libnewsboat::cliargsparser;
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStringExt;
 use std::pin::Pin;
 
@@ -75,7 +76,12 @@ mod bridged {
 fn create(argv: Vec<bridged::BytesVec>) -> Box<CliArgsParser> {
     let os_str_argv: Vec<OsString> = argv
         .into_iter()
-        .map(|arg_bytes| OsString::from_vec(arg_bytes.data))
+        .map(|arg_bytes| {
+            #[cfg(unix)]
+            return OsString::from_vec(arg_bytes.data);
+            #[cfg(windows)]
+            OsString::from(String::from_utf8_lossy(&arg_bytes.data).into_owned())
+        })
         .collect();
     Box::new(CliArgsParser(cliargsparser::CliArgsParser::new(
         os_str_argv,
