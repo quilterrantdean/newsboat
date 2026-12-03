@@ -29,6 +29,20 @@
 #define LOCALE_NAME_USER_DEFAULT NULL
 #endif
 
+/* <minwinbase.h> only exposes this enumeration when targeting Vista or
+ * newer, but the callers pass these values regardless. */
+#if _WIN32_WINNT < 0x0600
+typedef enum _FILE_INFO_BY_HANDLE_CLASS {
+	FileBasicInfo = 0,
+	FileStandardInfo = 1,
+	FileNameInfo = 2,
+	FileRenameInfo = 3,
+	FileDispositionInfo = 4,
+	FileAllocationInfo = 5,
+	FileEndOfFileInfo = 6
+} FILE_INFO_BY_HANDLE_CLASS;
+#endif
+
 typedef LONG NTSTATUS;
 
 #define STATUS_SUCCESS ((NTSTATUS)0)
