@@ -497,7 +497,7 @@ jobs:
           set +e
           audit_file="$(cygpath -u "$RUNNER_TEMP")/xp-import-audit.txt"
           post_xp_symbols='^(WaitOnAddress|WakeByAddress(All|Single)|GetTickCount64|InitializeCriticalSectionEx|InitializeConditionVariable|SleepConditionVariable(CS|SRWLockExclusive|SRWLockShared)|Wake(All)?ConditionVariable|InitializeSRWLock|AcquireSRWLock(Exclusive|Shared)|ReleaseSRWLock(Exclusive|Shared)|TryAcquireSRWLock(Exclusive|Shared)|InitOnce(BeginInitialize|Complete|ExecuteOnce)|Fls(Alloc|Free|GetValue|SetValue)|SetThreadStackGuarantee|GetSystemTimePreciseAsFileTime|GetFileInformationByHandleEx|SetFileInformationByHandle|CreateSymbolicLink[AW]|CreateFile2|CreateWaitableTimerEx[AW]|GetThreadId|SetThreadErrorMode|GetThreadErrorMode|QueryUnbiasedInterruptTime|EnumDynamicTimeZoneInformation|GetDynamicTimeZoneInformation|GetLocaleInfoEx|GetNumberFormatEx|GetCurrencyFormatEx|CompareStringEx|LCMapStringEx|LocaleNameToLCID|LCIDToLocaleName|GetUserDefaultLocaleName|EnumSystemLocalesEx|BCrypt[A-Za-z]*|PathCch[A-Za-z]*|SetThreadDescription|GetCurrentPackageId)$'
-          post_xp_dlls='^(api-ms-win-|ext-ms-|kernelbase\.dll|ucrtbase\.dll|msvcp[0-9]+\.dll|vcruntime[0-9]+\.dll|dwmapi\.dll|bcrypt\.dll)'
+          post_xp_dlls='^(api-ms-win-|ext-ms-|kernelbase\.dll|ucrtbase\.dll|msvcp[0-9]+\.dll|vcruntime[0-9]+\.dll|dwmapi\.dll|bcrypt\.dll|bcryptprimitives\.dll)'
           incompatible=0
           : > "$audit_file"
           for exe in newsboat.exe podboat.exe; do
@@ -510,6 +510,14 @@ jobs:
             if [ -n "$bad_dlls" ]; then
               incompatible=$((incompatible + 1))
               echo "Missing on Windows XP (DLLs): $(printf '%s' "$bad_dlls" | tr '\n' ' ')" >> "$audit_file"
+              for bad_dll in $bad_dlls; do
+                imported_from_bad=$(objdump -p "$exe" | awk -v wanted="$bad_dll" '
+                  /DLL Name:/ { current = $3 }
+                  /^[[:space:]]+[0-9a-f]+[[:space:]]+[0-9a-f]+[[:space:]]+[A-Za-z_]/ {
+                    if (current == wanted) { print $NF }
+                  }' | sort -u | tr '\n' ' ')
+                echo "Imports from $bad_dll: ${imported_from_bad:-unknown}" >> "$audit_file"
+              done
             fi
             if [ -n "$bad_symbols" ]; then
               incompatible=$((incompatible + 1))
