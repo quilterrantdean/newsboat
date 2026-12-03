@@ -402,8 +402,8 @@ jobs:
           log_file="$(cygpath -u "$RUNNER_TEMP")/newsboat-mingw32-build.log"
           rust_lib_dir="$(cygpath -u "$CARGO_TARGET_DIR")/$CARGO_BUILD_TARGET/release"
           make -j2 \
-            NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp -liconv -lintl" \
-            PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -liconv -lintl" \
+            NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp -lcurl -lsqlite3 -lxml2 -lncursesw -lticw -liconv -lintl" \
+            PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lcurl -lsqlite3 -lncursesw -lticw -liconv -lintl" \
             LDFLAGS="-L. -L$rust_lib_dir -Wl,--subsystem,console:5.01" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
