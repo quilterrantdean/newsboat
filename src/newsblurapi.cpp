@@ -1,8 +1,10 @@
 #include "newsblurapi.h"
 
 #include <algorithm>
-#include <string.h>
-#include <time.h>
+#include <cstring>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
 
 #include "logger.h"
 #include "remoteapi.h"
@@ -236,11 +238,13 @@ bool NewsBlurApi::update_article_flags(const std::string& /* oldflags */,
 
 time_t parse_date(const char* raw)
 {
-	struct tm tm;
-	memset(&tm, 0, sizeof(tm));
-
-	strptime(raw, "%Y-%m-%d %H:%M:%S", &tm);
-	return mktime(&tm);
+	std::tm tm{};
+	std::istringstream input(raw);
+	input >> std::get_time(&tm, "%Y-%m-%d %H:%M:%S");
+	if (input.fail()) {
+		return static_cast<time_t>(-1);
+	}
+	return std::mktime(&tm);
 }
 
 rsspp::Feed NewsBlurApi::fetch_feed(const std::string& id)
