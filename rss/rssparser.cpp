@@ -1,6 +1,6 @@
 #include "rssparser.h"
 
-#include <cstring>
+#include <cctype>
 #include <ctime>
 #include <libxml/tree.h>
 
@@ -14,44 +14,75 @@ std::string RssParser::w3cdtf_to_rfc822(const std::string& w3cdtf)
 		return "";
 	}
 
-	struct tm stm;
-	memset(&stm, 0, sizeof(stm));
+	std::tm stm{};
 	stm.tm_mday = 1;
+	const char* ptr = w3cdtf.c_str();
+	const auto parse_number = [&ptr](unsigned int min_digits,
+		unsigned int max_digits,
+		int& result) {
+		result = 0;
+		unsigned int digits = 0;
+		while (digits < max_digits && std::isdigit(
+				static_cast<unsigned char>(*ptr))) {
+			result = result * 10 + (*ptr - '0');
+			++ptr;
+			++digits;
+		}
+		return digits >= min_digits;
+	};
 
-	char* ptr = strptime(w3cdtf.c_str(), "%Y", &stm);
-
-	if (ptr != nullptr) {
-		ptr = strptime(ptr, "-%m", &stm);
-	} else {
+	int year;
+	if (!parse_number(4, 4, year)) {
 		return "";
 	}
+	stm.tm_year = year - 1900;
 
-	if (ptr != nullptr) {
-		ptr = strptime(ptr, "-%d", &stm);
+	int value;
+	if (*ptr == '-' && ptr[1] != '\0') {
+		++ptr;
+		if (!parse_number(1, 2, value)) {
+			return "";
+		}
+		stm.tm_mon = value - 1;
+		if (*ptr == '-' && ptr[1] != '\0') {
+			++ptr;
+			if (!parse_number(1, 2, stm.tm_mday)) {
+				return "";
+			}
+		}
 	}
-	if (ptr != nullptr) {
-		ptr = strptime(ptr, "T%H", &stm);
-	}
-	if (ptr != nullptr) {
-		ptr = strptime(ptr, ":%M", &stm);
-	}
-	if (ptr != nullptr) {
-		ptr = strptime(ptr, ":%S", &stm);
+	if (*ptr == 'T' && ptr[1] != '\0') {
+		++ptr;
+		if (!parse_number(1, 2, stm.tm_hour)) {
+			return "";
+		}
+		if (*ptr == ':' && ptr[1] != '\0') {
+			++ptr;
+			if (!parse_number(1, 2, stm.tm_min)) {
+				return "";
+			}
+		}
+		if (*ptr == ':' && ptr[1] != '\0') {
+			++ptr;
+			if (!parse_number(1, 2, stm.tm_sec)) {
+				return "";
+			}
+		}
 	}
 
 	int offs = 0;
-	if (ptr != nullptr) {
-		if (ptr[0] == '+' || ptr[0] == '-') {
-			unsigned int hour, min;
-			if (sscanf(ptr + 1, "%02u:%02u", &hour, &min) == 2) {
+	if (*ptr == '+' || *ptr == '-') {
+		const char sign = *ptr++;
+		int hour;
+		int min;
+		if (parse_number(1, 2, hour) && *ptr == ':') {
+			++ptr;
+			if (parse_number(1, 2, min)) {
 				offs = 60 * 60 * hour + 60 * min;
-				if (ptr[0] == '+') {
+				if (sign == '+') {
 					offs = -offs;
 				}
-				stm.tm_gmtoff = offs;
 			}
-		} else if (ptr[0] == 'Z') {
-			stm.tm_gmtoff = 0;
 		}
 	}
 
@@ -60,7 +91,7 @@ std::string RssParser::w3cdtf_to_rfc822(const std::string& w3cdtf)
 	// https://github.com/akrennmair/newsbeuter/issues/369
 	stm.tm_isdst = -1;
 
-	const time_t local_time = mktime(&stm);
+	const time_t local_time = std::mktime(&stm);
 	if (local_time == -1) {
 		return "";
 	}
