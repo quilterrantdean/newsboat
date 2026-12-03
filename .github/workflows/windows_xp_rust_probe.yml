@@ -401,11 +401,17 @@ jobs:
           set -o pipefail
           log_file="$(cygpath -u "$RUNNER_TEMP")/newsboat-mingw32-build.log"
           rust_lib_dir="$(cygpath -u "$CARGO_TARGET_DIR")/$CARGO_BUILD_TARGET/release"
+          compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
+          mkdir -p "$compat_dir"
+          gcc -O2 -march=prescott -D_WIN32_WINNT=0x0501 -c \
+            contrib/windows-xp-mingw32/win8-sync-shim.c \
+            -o "$compat_dir/win8-sync-shim.o"
+          ar rcs "$compat_dir/libxpcompat.a" "$compat_dir/win8-sync-shim.o"
           printf 'DEFINES+=-DLIBXML_STATIC\n' >> config.mk
           make -j2 \
-            NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp -lregex -lcurl -lsqlite3 -lxml2 -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi" \
-            PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lregex -lcurl -lsqlite3 -lxml2 -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi" \
-            LDFLAGS="-L. -L$rust_lib_dir -Wl,--subsystem,console:5.01" \
+            NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp -lregex -lcurl -lsqlite3 -lxml2 -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll -lxpcompat" \
+            PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lregex -lcurl -lsqlite3 -lxml2 -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll -lxpcompat" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -Wl,--subsystem,console:5.01" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
