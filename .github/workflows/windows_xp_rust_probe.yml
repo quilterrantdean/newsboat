@@ -436,7 +436,11 @@ jobs:
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=MinGW32 compiler diagnostic::$escaped"
             done < <(grep -n -E '(^|[[:space:]])(fatal )?error:|undefined reference|collect2:|make(\[[0-9]+\])?: \*\*\*' "$log_file" | head -n 80)
-            linker_context=$(grep -n -B 25 -A 3 -E 'collect2[.]exe|ld[.]exe:|undefined reference|multiple definition' "$log_file" | tail -n 40 | tr '\n' ' ')
+            linker_line=$(grep -n -m 1 -E 'collect2[.]exe|ld[.]exe:|undefined reference|multiple definition' "$log_file" | cut -d: -f1)
+            linker_context=
+            if [ -n "$linker_line" ]; then
+              linker_context=$(sed -n "$((linker_line > 12 ? linker_line - 12 : 1)),$((linker_line + 3))p" "$log_file" | tr '\n' ' ')
+            fi
             escaped=$(printf '%s' "$linker_context" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
             echo "::error title=MinGW32 linker context::${escaped:-no linker context captured}"
             while IFS= read -r line; do
