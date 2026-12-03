@@ -4,6 +4,9 @@
 #include <optional>
 #include <string>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <sys/types.h>
+#endif
 
 #include "filepath.h"
 

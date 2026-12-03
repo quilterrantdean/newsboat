@@ -26,6 +26,8 @@ FileType mode_to_filetype(mode_t mode)
 		{S_IFIFO, FileType::Fifo},
 #ifdef S_IFLNK
 		{S_IFLNK, FileType::Symlink},
+#elif defined(_S_IFLNK)
+		{_S_IFLNK, FileType::Symlink},
 #endif
 #ifdef S_IFSOCK
 		{S_IFSOCK, FileType::Socket},

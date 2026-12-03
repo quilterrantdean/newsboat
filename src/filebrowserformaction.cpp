@@ -30,8 +30,8 @@ int change_directory(const Filepath& path)
 
 bool get_file_metadata(const Filepath& filename,
 	mode_t& mode,
-	uid_t& uid,
-	gid_t& gid,
+	file_system::UserId& uid,
+	file_system::GroupId& gid,
 	std::uintmax_t& size)
 {
 #ifndef _WIN32
@@ -61,7 +61,11 @@ bool get_file_metadata(const Filepath& filename,
 		mode |= S_IFDIR;
 		break;
 	case std::filesystem::file_type::symlink:
+#ifdef S_IFLNK
 		mode |= S_IFLNK;
+#elif defined(_S_IFLNK)
+		mode |= _S_IFLNK;
+#endif
 		break;
 	default:
 		break;
@@ -463,8 +467,8 @@ void FileBrowserFormAction::add_file(
 	const Filepath& filename)
 {
 	mode_t mode;
-	uid_t uid;
-	gid_t gid;
+	file_system::UserId uid;
+	file_system::GroupId gid;
 	std::uintmax_t size;
 	if (get_file_metadata(filename, mode, uid, gid, size)) {
 		const auto ftype = file_system::mode_to_filetype(mode);
