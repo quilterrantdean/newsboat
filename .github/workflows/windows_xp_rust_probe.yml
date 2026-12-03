@@ -427,6 +427,8 @@ jobs:
               echo '### MinGW32 Newsboat build diagnostics'
               echo 'Compiler errors (first 80 matching lines):'
               grep -n -E '(^|[[:space:]])(fatal )?error:|undefined reference|collect2:|make(\[[0-9]+\])?: \*\*\*' "$log_file" | head -n 80 | sed 's/^/- /' || true
+              echo 'Linker failure context:'
+              grep -n -B 30 -A 5 -E 'collect2[.]exe|ld[.]exe:|cannot find|undefined reference|multiple definition' "$log_file" | tail -n 100 | sed 's/^/- /' || true
               echo 'Final build output:'
               tail -n 30 "$log_file" | sed 's/^/- /'
             } >> "$GITHUB_STEP_SUMMARY"
