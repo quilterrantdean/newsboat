@@ -61,8 +61,10 @@ These are compatibility shims, not reimplementations of the NT kernel:
 CI builds `newsboat.exe` and `podboat.exe`, checks that both are 32-bit PE
 images with subsystem 5.01, and audits their import tables against a list of
 post-XP DLLs and functions (the audit fails the build if anything slips
-through). The binaries are uploaded as
-`newsboat-windows-xp-mingw32-experimental`.
+through). The artifact `newsboat-windows-xp-mingw32-experimental` contains the
+two executables together with every MinGW DLL they need, so it can be unpacked
+and run as-is; running the `.exe` files without those DLLs fails with "unable to
+locate component".
 
 The same audit also inspects every MinGW runtime DLL that the executables import
 and reports (as warnings) the ones that still reference post-XP APIs. At the
