@@ -467,8 +467,9 @@ jobs:
             wcwidth_header="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/wcwidth.h"
             wcwidth_source="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/wcwidth.c"
             git clone --depth 1 https://github.com/newsboat/stfl.git "$stfl_dir"
-            CFLAGS="-D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1 -include $wcwidth_header" make -C "$stfl_dir" libstfl.a
-            gcc -D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1 -I/mingw32/include -c "$wcwidth_source" -o "$stfl_dir/wcwidth.o"
+            stfl_defs="-DNCURSES_STATIC -DNCURSES_WIDECHAR -D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1"
+            CFLAGS="$stfl_defs -include $wcwidth_header" make -C "$stfl_dir" libstfl.a
+            gcc $stfl_defs -I/mingw32/include -c "$wcwidth_source" -o "$stfl_dir/wcwidth.o"
             ar rcs "$stfl_dir/libstfl.a" "$stfl_dir/wcwidth.o"
             ranlib "$stfl_dir/libstfl.a"
             make -C "$stfl_dir" stfl.pc prefix=/mingw32
