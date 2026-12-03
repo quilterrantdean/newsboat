@@ -436,7 +436,7 @@ jobs:
           make -j2 \
             NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lxpcompat -lntdll" \
             PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lxpcompat -lntdll" \
-            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=newsboat-link.map" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
@@ -493,6 +493,13 @@ jobs:
           objdump -p newsboat.exe | grep -E 'Subsystem|MajorSubsystemVersion|MinorSubsystemVersion'
           objdump -p newsboat.exe | grep -q 'MajorSubsystemVersion[[:space:]]*5'
           objdump -p newsboat.exe | grep -q 'MinorSubsystemVersion[[:space:]]*1'
+
+      - name: Trace the link references to post-XP symbols
+        run: |
+          if [ -f newsboat-link.map ]; then
+            references=$(grep -n -B 3 -A 3 -iE 'ProcessPrng' newsboat-link.map | tr -s ' \t' ' ' | tr '\n' '|' | cut -c1-1200)
+            echo "::warning title=Link map references::${references:-none}"
+          fi
 
       - name: Audit the Windows XP API surface of the application binaries
         run: |

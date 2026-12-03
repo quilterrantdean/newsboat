@@ -384,6 +384,13 @@ BOOL WINAPI ProcessPrng(PBYTE data, SIZE_T length)
 
 PVOID shim_import_process_prng __asm__("__imp__ProcessPrng@8")
 	= (PVOID)&ProcessPrng;
+/* The DLL's .def is processed with --kill-at, so the undecorated spelling
+ * appears as well depending on which binding the caller used. */
+PVOID shim_import_process_prng_undecorated __asm__("__imp_ProcessPrng")
+	= (PVOID)&ProcessPrng;
+PVOID shim_import_init_once_execute_once_undecorated
+	__asm__("__imp_InitOnceExecuteOnce@16")
+		= (PVOID)&InitOnceExecuteOnce;
 
 /* ------------------------------------------------------ fiber local ------ */
 
