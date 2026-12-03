@@ -475,6 +475,47 @@ jobs:
           objdump -p newsboat.exe | grep -q 'MajorSubsystemVersion[[:space:]]*5'
           objdump -p newsboat.exe | grep -q 'MinorSubsystemVersion[[:space:]]*1'
 
+      - name: Audit the Windows XP API surface of the application binaries
+        run: |
+          set +e
+          audit_file="$(cygpath -u "$RUNNER_TEMP")/xp-import-audit.txt"
+          post_xp_symbols='^(WaitOnAddress|WakeByAddress(All|Single)|GetTickCount64|InitializeCriticalSectionEx|InitializeConditionVariable|SleepConditionVariable(CS|SRWLockExclusive|SRWLockShared)|Wake(All)?ConditionVariable|InitializeSRWLock|AcquireSRWLock(Exclusive|Shared)|ReleaseSRWLock(Exclusive|Shared)|TryAcquireSRWLock(Exclusive|Shared)|InitOnce(BeginInitialize|Complete|ExecuteOnce)|Fls(Alloc|Free|GetValue|SetValue)|SetThreadStackGuarantee|GetSystemTimePreciseAsFileTime|GetFileInformationByHandleEx|SetFileInformationByHandle|CreateSymbolicLink[AW]|CreateFile2|CreateWaitableTimerEx[AW]|GetThreadId|SetThreadErrorMode|GetThreadErrorMode|QueryUnbiasedInterruptTime|EnumDynamicTimeZoneInformation|GetDynamicTimeZoneInformation|GetLocaleInfoEx|GetNumberFormatEx|GetCurrencyFormatEx|CompareStringEx|LCMapStringEx|LocaleNameToLCID|LCIDToLocaleName|GetUserDefaultLocaleName|EnumSystemLocalesEx|BCrypt[A-Za-z]*|PathCch[A-Za-z]*|SetThreadDescription|GetCurrentPackageId)$'
+          post_xp_dlls='^(api-ms-win-|ext-ms-|kernelbase\.dll|ucrtbase\.dll|msvcp[0-9]+\.dll|vcruntime[0-9]+\.dll|dwmapi\.dll|bcrypt\.dll)'
+          incompatible=0
+          : > "$audit_file"
+          for exe in newsboat.exe podboat.exe; do
+            echo "### $exe" >> "$audit_file"
+            dlls=$(objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' | sort -u)
+            symbols=$(objdump -p "$exe" | sed -n 's/^.*[[:space:]]\([A-Za-z_][A-Za-z0-9_@]*\)$/\1/p' | sed 's/@[0-9]*$//' | sort -u)
+            echo "Imported DLLs: $(printf '%s' "$dlls" | tr '\n' ' ')" >> "$audit_file"
+            bad_dlls=$(printf '%s\n' "$dlls" | grep -iE "$post_xp_dlls" || true)
+            bad_symbols=$(printf '%s\n' "$symbols" | grep -E "$post_xp_symbols" || true)
+            if [ -n "$bad_dlls" ]; then
+              incompatible=$((incompatible + 1))
+              echo "Missing on Windows XP (DLLs): $(printf '%s' "$bad_dlls" | tr '\n' ' ')" >> "$audit_file"
+            fi
+            if [ -n "$bad_symbols" ]; then
+              incompatible=$((incompatible + 1))
+              echo "Missing on Windows XP (symbols): $(printf '%s' "$bad_symbols" | tr '\n' ' ')" >> "$audit_file"
+            fi
+          done
+          cat "$audit_file"
+          {
+            echo '### Windows XP import audit'
+            sed 's/^/- /' "$audit_file"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do
+            case "$line" in
+              "Missing on Windows XP"*)
+                escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+                echo "::error title=Windows XP import audit::$escaped"
+                ;;
+            esac
+          done < "$audit_file"
+          if [ "$incompatible" -ne 0 ]; then
+            exit 1
+          fi
+
       - name: Preserve the experimental Windows binaries
         if: success()
         uses: actions/upload-artifact@v4
