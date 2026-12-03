@@ -1,7 +1,9 @@
 #include "remoteapi.h"
 
 #include <fstream>
+#ifndef _WIN32
 #include <glob.h>
+#endif
 #include <iostream>
 #include "logger.h"
 
@@ -28,15 +30,19 @@ bool RemoteApi::mark_articles_read(const std::vector<std::string>& guids)
 
 const std::string RemoteApi::read_password(const Filepath& file)
 {
-	glob_t exp;
 	std::ifstream ifs;
 	std::string pass = "";
 
-	int res = glob(file.to_locale_string().c_str(), GLOB_ERR, nullptr, &exp);
+#ifdef _WIN32
+	ifs.open(file.to_locale_string());
+#else
+	glob_t exp;
+	const int res = glob(file.to_locale_string().c_str(), GLOB_ERR, nullptr, &exp);
 	if (!res && exp.gl_pathc == 1 && exp.gl_pathv) {
 		ifs.open(exp.gl_pathv[0]);
 	}
 	globfree(&exp);
+#endif
 	if (ifs.is_open()) {
 		std::getline(ifs, pass);
 	}
