@@ -368,6 +368,23 @@ LONG WINAPI BCryptGenRandom(PVOID algorithm, BYTE* buffer, ULONG length,
 	return SystemFunction036(buffer, length) ? 0 : (LONG)0xC0000001L;
 }
 
+/*
+ * bcryptprimitives.dll ships only with Windows 8 and newer.  Its ProcessPrng
+ * is what modern Rust standard libraries use for Hasher seeds, so route it to
+ * the same legacy generator as BCryptGenRandom.
+ */
+BOOL WINAPI ProcessPrng(PBYTE data, SIZE_T length)
+{
+	if (data == NULL || length == 0 || length > 0xFFFFFFFFu) {
+		return FALSE;
+	}
+
+	return SystemFunction036(data, (ULONG)length) ? TRUE : FALSE;
+}
+
+PVOID shim_import_process_prng __asm__("__imp__ProcessPrng@8")
+	= (PVOID)&ProcessPrng;
+
 /* ------------------------------------------------------ fiber local ------ */
 
 DWORD WINAPI FlsAlloc(PFLS_CALLBACK_FUNCTION callback)
