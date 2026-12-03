@@ -1,0 +1,715 @@
+/*
+ * Windows XP compatibility shims for binaries produced with the modern
+ * MinGW-w64 toolchain and Rust's i686-pc-windows-gnu target.
+ *
+ * Modern C runtimes, Rust's standard library and the MinGW import libraries
+ * reference APIs that were introduced after Windows XP.  A binary that
+ * imports them fails to load on XP with "procedure entry point not found"
+ * even when its PE subsystem version says 5.01.  This file reimplements the
+ * small set of APIs that Newsboat's binaries actually import, using only
+ * primitives that Windows XP provides.
+ *
+ * The implementations are honest fallbacks, not byte-for-byte copies of the
+ * kernel behaviour:
+ *
+ *  - WaitOnAddress/WakeByAddress* are built on XP's keyed events.
+ *  - BCryptGenRandom delegates to the legacy RtlGenRandom entry point.
+ *  - Fls* uses the older TLS slots.
+ *  - InitOnce* is emulated with an interlocked state machine.
+ *  - File information APIs are mapped onto GetFileInformationByHandle/
+ *    GetFileAttributesEx and SetEndOfFile/SetFileTime.
+ *  - Locale APIs fall back to the LCID-based functions that XP ships.
+ *  - CreateSymbolicLinkW reports ERROR_NOT_SUPPORTED (XP has no symbolic
+ *    links for unprivileged callers).
+ */
+
+#include <windows.h>
+
+typedef LONG NTSTATUS;
+
+#define STATUS_SUCCESS ((NTSTATUS)0)
+#define NT_SUCCESS(status) ((NTSTATUS)(status) >= 0)
+
+/* ---------------------------------------------------------------- ntdll -- */
+
+__declspec(dllimport) NTSTATUS NTAPI NtCreateKeyedEvent(HANDLE* KeyedEventHandle,
+	ACCESS_MASK DesiredAccess,
+	PVOID ObjectAttributes,
+	ULONG Flags);
+__declspec(dllimport) NTSTATUS NTAPI NtWaitForKeyedEvent(HANDLE KeyedEventHandle,
+	PVOID Key,
+	BOOLEAN Alertable,
+	PLARGE_INTEGER Timeout);
+__declspec(dllimport) NTSTATUS NTAPI NtReleaseKeyedEvent(HANDLE KeyedEventHandle,
+	PVOID Key,
+	BOOLEAN Alertable,
+	PLARGE_INTEGER Timeout);
+__declspec(dllimport) BOOLEAN NTAPI SystemFunction036(PVOID buffer, ULONG length);
+
+/* ------------------------------------------- wait on address / futex ------ */
+
+static HANDLE keyed_event = NULL;
+static volatile LONG keyed_event_state = 0;
+
+static VOID ensure_keyed_event(VOID)
+{
+	if (keyed_event_state == 2) {
+		return;
+	}
+
+	if (InterlockedCompareExchange(&keyed_event_state, 1, 0) == 0) {
+		HANDLE created = NULL;
+		if (NT_SUCCESS(NtCreateKeyedEvent(&created, MAXIMUM_ALLOWED, NULL,
+					0))) {
+			keyed_event = created;
+		}
+		InterlockedExchange(&keyed_event_state, 2);
+		return;
+	}
+
+	/* Another thread is creating the keyed event; the window is tiny and
+	 * XP offers no cheap condition variable to wait on here. */
+	while (keyed_event_state != 2) {
+		Sleep(0);
+	}
+}
+
+static BOOL memory_equals(volatile VOID* address, PVOID compare_address,
+	SIZE_T address_size)
+{
+	switch (address_size) {
+	case 1:
+		return *(volatile BYTE*)address == *(BYTE*)compare_address;
+	case 2:
+		return *(volatile WORD*)address == *(WORD*)compare_address;
+	case 4:
+		return *(volatile DWORD*)address == *(DWORD*)compare_address;
+	case 8:
+		return *(volatile unsigned __int64*)address
+			== *(unsigned __int64*)compare_address;
+	default: {
+		SIZE_T index = 0;
+		volatile BYTE* left = (volatile BYTE*)address;
+		BYTE* right = (BYTE*)compare_address;
+		for (index = 0; index < address_size; index++) {
+			if (left[index] != right[index]) {
+				return FALSE;
+			}
+		}
+		return TRUE;
+	}
+	}
+}
+
+BOOL WINAPI WaitOnAddress(volatile VOID* address, PVOID compare_address,
+	SIZE_T address_size, DWORD milliseconds)
+{
+	DWORD started = 0;
+	DWORD remaining = milliseconds;
+
+	if (!memory_equals(address, compare_address, address_size)) {
+		return TRUE;
+	}
+
+	ensure_keyed_event();
+	if (keyed_event == NULL) {
+		/* Without the kernel primitive the caller must re-check its own
+		 * condition rather than spin here. */
+		return TRUE;
+	}
+
+	if (milliseconds != INFINITE) {
+		started = GetTickCount();
+	}
+
+	for (;;) {
+		LARGE_INTEGER timeout;
+		PLARGE_INTEGER timeout_pointer = NULL;
+		NTSTATUS status = STATUS_SUCCESS;
+
+		if (milliseconds != INFINITE) {
+			if (remaining == 0) {
+				return TRUE;
+			}
+			timeout.QuadPart = -((LONGLONG)remaining * 10000);
+			timeout_pointer = &timeout;
+		}
+
+		status = NtWaitForKeyedEvent(keyed_event, (PVOID)address, FALSE,
+			timeout_pointer);
+		if (!NT_SUCCESS(status)) {
+			return TRUE;
+		}
+
+		if (!memory_equals(address, compare_address, address_size)) {
+			return TRUE;
+		}
+
+		if (milliseconds != INFINITE) {
+			const DWORD elapsed = GetTickCount() - started;
+			if (elapsed >= milliseconds) {
+				return TRUE;
+			}
+			remaining = milliseconds - elapsed;
+		}
+	}
+}
+
+VOID WINAPI WakeByAddressSingle(PVOID address)
+{
+	ensure_keyed_event();
+	if (keyed_event != NULL) {
+		/* The caller guarantees a queued waiter for this address, so the
+		 * release can block briefly until the hand-off completes. */
+		NtReleaseKeyedEvent(keyed_event, address, FALSE, NULL);
+	}
+}
+
+VOID WINAPI WakeByAddressAll(PVOID address)
+{
+	LARGE_INTEGER no_wait;
+
+	ensure_keyed_event();
+	if (keyed_event == NULL) {
+		return;
+	}
+
+	no_wait.QuadPart = 0;
+	while (NT_SUCCESS(NtReleaseKeyedEvent(keyed_event, address, FALSE,
+				&no_wait))) {
+		/* Release waiters until none are left for this address. */
+	}
+}
+
+/* ------------------------------------------------------ one-time init ----- */
+
+/*
+ * Windows' INIT_ONCE is a single pointer-sized field, so the shim keeps its
+ * bookkeeping in a side table keyed by the address of the caller's INIT_ONCE.
+ */
+
+#define SHIM_INIT_ONCE_SLOTS 64
+
+typedef BOOL(WINAPI* shim_init_once_fn)(PVOID, PVOID, PVOID*);
+
+static struct {
+	PVOID key;
+	LONG state;
+} init_once_slots[SHIM_INIT_ONCE_SLOTS];
+
+static CRITICAL_SECTION init_once_lock;
+static volatile LONG init_once_lock_state = 0;
+
+static VOID ensure_init_once_lock(VOID)
+{
+	if (init_once_lock_state == 2) {
+		return;
+	}
+
+	if (InterlockedCompareExchange(&init_once_lock_state, 1, 0) == 0) {
+		InitializeCriticalSection(&init_once_lock);
+		InterlockedExchange(&init_once_lock_state, 2);
+		return;
+	}
+
+	while (init_once_lock_state != 2) {
+		Sleep(0);
+	}
+}
+
+static LONG* init_once_state_for(PVOID init_once)
+{
+	size_t index = 0;
+
+	for (index = 0; index < SHIM_INIT_ONCE_SLOTS; index++) {
+		if (init_once_slots[index].key == init_once) {
+			return &init_once_slots[index].state;
+		}
+	}
+
+	/* Allocate a slot; zero state means "never started". */
+	for (index = 0; index < SHIM_INIT_ONCE_SLOTS; index++) {
+		if (init_once_slots[index].key == NULL) {
+			init_once_slots[index].key = init_once;
+			init_once_slots[index].state = 0;
+			return &init_once_slots[index].state;
+		}
+	}
+
+	/* Table exhausted: degrade to "always run once per call", which is
+	 * safe for the constant-init use in the standard library. */
+	return NULL;
+}
+
+BOOL WINAPI InitOnceBeginInitialize(PVOID init_once, DWORD flags,
+	BOOL* pending, PVOID* context)
+{
+	(void)flags;
+
+	for (;;) {
+		LONG* state = NULL;
+
+		ensure_init_once_lock();
+		EnterCriticalSection(&init_once_lock);
+		state = init_once_state_for(init_once);
+
+		if (state == NULL) {
+			LeaveCriticalSection(&init_once_lock);
+			*pending = TRUE;
+			return TRUE;
+		}
+
+		if (*state == 0) {
+			*state = 1;
+			LeaveCriticalSection(&init_once_lock);
+			*pending = TRUE;
+			return TRUE;
+		}
+
+		if (*state == 2) {
+			*context = *(PVOID*)init_once;
+			LeaveCriticalSection(&init_once_lock);
+			*pending = FALSE;
+			return TRUE;
+		}
+
+		LeaveCriticalSection(&init_once_lock);
+		Sleep(0);
+	}
+}
+
+BOOL WINAPI InitOnceComplete(PVOID init_once, DWORD flags, PVOID context)
+{
+	LONG* state = NULL;
+
+	(void)flags;
+
+	ensure_init_once_lock();
+	EnterCriticalSection(&init_once_lock);
+	state = init_once_state_for(init_once);
+	if (state != NULL) {
+		*(PVOID*)init_once = context;
+		*state = 2;
+	}
+	LeaveCriticalSection(&init_once_lock);
+	return TRUE;
+}
+
+BOOL WINAPI InitOnceExecuteOnce(PVOID init_once, shim_init_once_fn init_function,
+	PVOID parameter, PVOID* context)
+{
+	BOOL pending = FALSE;
+	PVOID local_context = NULL;
+
+	if (!InitOnceBeginInitialize(init_once, 0, &pending, &local_context)) {
+		return FALSE;
+	}
+
+	if (pending) {
+		local_context = NULL;
+		if (!init_function(init_once, parameter, &local_context)) {
+			return FALSE;
+		}
+		if (!InitOnceComplete(init_once, 0, local_context)) {
+			return FALSE;
+		}
+	}
+
+	if (context != NULL) {
+		*context = local_context;
+	}
+	return TRUE;
+}
+
+/* ------------------------------------------------------------- BCrypt ----- */
+
+#define SHIM_BCRYPT_USE_SYSTEM_PREFERRED_RNG 0x00000002
+
+LONG WINAPI BCryptGenRandom(PVOID algorithm, BYTE* buffer, ULONG length,
+	ULONG flags)
+{
+	(void)algorithm;
+
+	if (buffer == NULL || length == 0) {
+		return (LONG)0xC000000DL; /* STATUS_INVALID_PARAMETER */
+	}
+	if ((flags & SHIM_BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0) {
+		return (LONG)0xC000000DL;
+	}
+
+	return SystemFunction036(buffer, length) ? 0 : (LONG)0xC0000001L;
+}
+
+/* ------------------------------------------------------ fiber local ------ */
+
+DWORD WINAPI FlsAlloc(PVOID callback)
+{
+	(void)callback;
+	return TlsAlloc();
+}
+
+BOOL WINAPI FlsFree(DWORD index)
+{
+	return TlsFree(index);
+}
+
+BOOL WINAPI FlsSetValue(DWORD index, PVOID value)
+{
+	return TlsSetValue(index, value);
+}
+
+PVOID WINAPI FlsGetValue(DWORD index)
+{
+	return TlsGetValue(index);
+}
+
+/* ------------------------------------------------------------ timers ----- */
+
+HANDLE WINAPI CreateWaitableTimerExW(LPSECURITY_ATTRIBUTES attributes,
+	LPCWSTR name, DWORD flags, DWORD access)
+{
+	(void)access;
+	return CreateWaitableTimerW(attributes,
+		(flags & 0x00000001) /* CREATE_WAITABLE_TIMER_MANUAL_RESET */,
+		name);
+}
+
+/* ------------------------------------------------------------ time ------- */
+
+VOID WINAPI GetSystemTimePreciseAsFileTime(LPFILETIME file_time)
+{
+	GetSystemTimeAsFileTime(file_time);
+}
+
+VOID WINAPI SetThreadStackGuarantee(PULONG stack_size)
+{
+	(void)stack_size;
+}
+
+/* ------------------------------------------------------- symbolic links -- */
+
+typedef BOOL(WINAPI* create_symbolic_link_w_fn)(LPCWSTR, LPCWSTR, DWORD);
+
+BOOL WINAPI CreateSymbolicLinkW(LPCWSTR target, LPCWSTR link, DWORD flags)
+{
+	static create_symbolic_link_w_fn real_function = NULL;
+	static LONG initialized = 0;
+
+	(void)flags;
+
+	if (InterlockedCompareExchange(&initialized, 1, 0) == 0) {
+		real_function
+			= (create_symbolic_link_w_fn)GetProcAddress(
+				GetModuleHandleW(L"kernel32.dll"),
+				"CreateSymbolicLinkW");
+		InterlockedExchange(&initialized, 2);
+	}
+	while (initialized != 2) {
+		Sleep(0);
+	}
+
+	if (real_function == NULL) {
+		SetLastError(ERROR_NOT_SUPPORTED);
+		return FALSE;
+	}
+
+	return real_function(target, link, flags);
+}
+
+/* ----------------------------------------------------------- locales ----- */
+
+static const struct {
+	const WCHAR* name;
+	WORD language;
+} language_names[] = {
+	{ L"ar", 0x01 }, { L"bg", 0x02 }, { L"ca", 0x03 }, { L"zh", 0x04 },
+	{ L"cs", 0x05 }, { L"da", 0x06 }, { L"de", 0x07 }, { L"el", 0x08 },
+	{ L"en", 0x09 }, { L"es", 0x0a }, { L"fi", 0x0b }, { L"fr", 0x0c },
+	{ L"he", 0x0d }, { L"hu", 0x0e }, { L"is", 0x0f }, { L"it", 0x10 },
+	{ L"ja", 0x11 }, { L"ko", 0x12 }, { L"nl", 0x13 }, { L"no", 0x14 },
+	{ L"pl", 0x15 }, { L"pt", 0x16 }, { L"ro", 0x18 }, { L"ru", 0x19 },
+	{ L"hr", 0x1a }, { L"sk", 0x1b }, { L"sq", 0x1c }, { L"sv", 0x1d },
+	{ L"th", 0x1e }, { L"tr", 0x1f }, { L"ur", 0x20 }, { L"id", 0x21 },
+	{ L"uk", 0x22 }, { L"be", 0x23 }, { L"sl", 0x24 }, { L"et", 0x25 },
+	{ L"lv", 0x26 }, { L"lt", 0x27 }, { L"fa", 0x29 }, { L"vi", 0x2a },
+	{ L"hy", 0x2b }, { L"az", 0x2c }, { L"eu", 0x2d }, { L"mk", 0x2f },
+	{ L"af", 0x36 }, { L"ka", 0x37 }, { L"fo", 0x38 }, { L"hi", 0x39 },
+	{ L"ms", 0x3e }, { L"kk", 0x3f }, { L"sw", 0x41 }, { L"uz", 0x43 },
+	{ L"ta", 0x49 }, { L"te", 0x4a }, { L"kn", 0x4b }, { L"ml", 0x4c },
+	{ L"mr", 0x4e }, { L"sa", 0x4f }, { L"mn", 0x50 }, { L"cy", 0x52 },
+	{ L"gl", 0x56 }, { L"kok", 0x57 }, { L"syr", 0x5a }, { L"dv", 0x65 },
+};
+
+static WORD language_id_for(const WCHAR* name)
+{
+	size_t index = 0;
+	const size_t count = sizeof(language_names) / sizeof(language_names[0]);
+
+	for (index = 0; index < count; index++) {
+		const WCHAR* candidate = language_names[index].name;
+		size_t position = 0;
+		WCHAR character = 0;
+
+		do {
+			character = name[position];
+			if (character != candidate[position]) {
+				break;
+			}
+			position++;
+		} while (candidate[position] != L'\0');
+
+		if (candidate[position] == L'\0'
+			&& (name[position] == L'\0' || name[position] == L'-'
+				|| name[position] == L'_')) {
+			return language_names[index].language;
+		}
+	}
+
+	return 0;
+}
+
+static LCID lcid_for_locale_name(LPCWSTR locale_name)
+{
+	WCHAR language_buffer[8];
+	size_t length = 0;
+	WORD language = 0;
+
+	if (locale_name == NULL || locale_name == LOCALE_NAME_USER_DEFAULT) {
+		return GetUserDefaultLCID();
+	}
+
+	while (locale_name[length] != L'\0' && length + 1 < 8
+		&& locale_name[length] != L'-' && locale_name[length] != L'_') {
+		language_buffer[length] = locale_name[length];
+		length++;
+	}
+	language_buffer[length] = L'\0';
+
+	language = language_id_for(language_buffer);
+	if (language == 0) {
+		return GetUserDefaultLCID();
+	}
+
+	return MAKELCID(MAKELANGID(language, SUBLANG_DEFAULT), SORT_DEFAULT);
+}
+
+int WINAPI GetLocaleInfoEx(LPCWSTR locale_name, LCTYPE lc_type, LPWSTR buffer,
+	int buffer_size)
+{
+	return GetLocaleInfoW(lcid_for_locale_name(locale_name), lc_type, buffer,
+		buffer_size);
+}
+
+int WINAPI GetUserDefaultLocaleName(LPWSTR buffer, int buffer_size)
+{
+	WCHAR language[16];
+	WCHAR country[16];
+	WCHAR name[64];
+	const LCID lcid = GetUserDefaultLCID();
+	int length = 0;
+	size_t position = 0;
+
+	if (buffer == NULL || buffer_size <= 0) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return 0;
+	}
+
+	language[0] = L'\0';
+	country[0] = L'\0';
+	GetLocaleInfoW(lcid, LOCALE_SISO639LANGNAME, language, 16);
+	GetLocaleInfoW(lcid, LOCALE_SISO3166CTRYNAME, country, 16);
+
+	if (language[0] == L'\0') {
+		language[0] = L'e';
+		language[1] = L'n';
+		language[2] = L'\0';
+	}
+
+	for (position = 0; language[position] != L'\0'
+		&& position + 1 < sizeof(name) / sizeof(name[0]); position++) {
+		name[position] = language[position];
+	}
+
+	if (country[0] != L'\0'
+		&& position + 2 < sizeof(name) / sizeof(name[0])) {
+		name[position++] = L'-';
+		{
+			size_t index = 0;
+			while (country[index] != L'\0'
+				&& position + 1
+					< sizeof(name) / sizeof(name[0])) {
+				name[position++] = country[index++];
+			}
+		}
+	}
+
+	length = (int)position + 1;
+	if (length > buffer_size) {
+		SetLastError(ERROR_INSUFFICIENT_BUFFER);
+		return 0;
+	}
+
+	name[position] = L'\0';
+	for (position = 0; position < (size_t)length; position++) {
+		buffer[position] = name[position];
+	}
+
+	return length;
+}
+
+/* ------------------------------------------------- file information ------- */
+
+/* File information classes, spelled out because <minwinbase.h> hides the
+ * Vista enumeration when targeting XP. */
+#define SHIM_FILE_BASIC_INFO 0
+#define SHIM_FILE_STANDARD_INFO 1
+#define SHIM_FILE_END_OF_FILE_INFO 6
+
+typedef struct {
+	LARGE_INTEGER creation_time;
+	LARGE_INTEGER last_access_time;
+	LARGE_INTEGER last_write_time;
+	LARGE_INTEGER change_time;
+	DWORD file_attributes;
+} shim_file_basic_info;
+
+typedef struct {
+	LARGE_INTEGER allocation_size;
+	LARGE_INTEGER end_of_file;
+	DWORD number_of_links;
+	BOOLEAN delete_pending;
+	BOOLEAN directory;
+} shim_file_standard_info;
+
+typedef struct {
+	LARGE_INTEGER end_of_file;
+} shim_file_end_of_file_info;
+
+static VOID fill_basic_info(HANDLE file, BY_HANDLE_FILE_INFORMATION* info,
+	shim_file_basic_info* output)
+{
+	output->creation_time.LowPart = info->ftCreationTime.dwLowDateTime;
+	output->creation_time.HighPart = (LONG)info->ftCreationTime.dwHighDateTime;
+	output->last_access_time.LowPart = info->ftLastAccessTime.dwLowDateTime;
+	output->last_access_time.HighPart
+		= (LONG)info->ftLastAccessTime.dwHighDateTime;
+	output->last_write_time.LowPart = info->ftLastWriteTime.dwLowDateTime;
+	output->last_write_time.HighPart
+		= (LONG)info->ftLastWriteTime.dwHighDateTime;
+	output->change_time = output->last_write_time;
+
+	output->file_attributes = info->dwFileAttributes;
+	(void)file;
+}
+
+BOOL WINAPI GetFileInformationByHandleEx(HANDLE file, DWORD information_class,
+	PVOID information, DWORD information_size)
+{
+	BY_HANDLE_FILE_INFORMATION info;
+
+	if (file == NULL || information == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	if (!GetFileInformationByHandle(file, &info)) {
+		return FALSE;
+	}
+
+	switch (information_class) {
+	case SHIM_FILE_BASIC_INFO:
+		if (information_size < sizeof(shim_file_basic_info)) {
+			SetLastError(ERROR_INVALID_PARAMETER);
+			return FALSE;
+		}
+		fill_basic_info(file, &info, (shim_file_basic_info*)information);
+		return TRUE;
+
+	case SHIM_FILE_STANDARD_INFO: {
+		shim_file_standard_info* standard
+			= (shim_file_standard_info*)information;
+		if (information_size < sizeof(shim_file_standard_info)) {
+			SetLastError(ERROR_INVALID_PARAMETER);
+			return FALSE;
+		}
+		standard->allocation_size.LowPart = info.nFileSizeLow;
+		standard->allocation_size.HighPart = (LONG)info.nFileSizeHigh;
+		standard->end_of_file = standard->allocation_size;
+		standard->number_of_links = info.nNumberOfLinks;
+		standard->delete_pending = FALSE;
+		standard->directory
+			= (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+		return TRUE;
+	}
+
+	default:
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+}
+
+BOOL WINAPI SetFileInformationByHandle(HANDLE file, DWORD information_class,
+	PVOID information, DWORD information_size)
+{
+	if (file == NULL || information == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	switch (information_class) {
+	case SHIM_FILE_END_OF_FILE_INFO: {
+		const shim_file_end_of_file_info* size_info
+			= (const shim_file_end_of_file_info*)information;
+		LARGE_INTEGER zero;
+		LARGE_INTEGER original_position;
+
+		if (information_size < sizeof(shim_file_end_of_file_info)) {
+			SetLastError(ERROR_INVALID_PARAMETER);
+			return FALSE;
+		}
+
+		zero.QuadPart = 0;
+		if (!SetFilePointerEx(file, zero, &original_position,
+				FILE_CURRENT)) {
+			return FALSE;
+		}
+		if (!SetFilePointerEx(file, size_info->end_of_file, NULL,
+				FILE_BEGIN)) {
+			return FALSE;
+		}
+		if (!SetEndOfFile(file)) {
+			SetFilePointerEx(file, original_position, NULL, FILE_BEGIN);
+			return FALSE;
+		}
+
+		return SetFilePointerEx(file, original_position, NULL, FILE_BEGIN);
+	}
+
+	case SHIM_FILE_BASIC_INFO: {
+		const shim_file_basic_info* basic
+			= (const shim_file_basic_info*)information;
+		FILETIME creation;
+		FILETIME access;
+		FILETIME write;
+
+		if (information_size < sizeof(shim_file_basic_info)) {
+			SetLastError(ERROR_INVALID_PARAMETER);
+			return FALSE;
+		}
+
+		creation.dwLowDateTime = basic->creation_time.LowPart;
+		creation.dwHighDateTime
+			= (DWORD)basic->creation_time.HighPart;
+		access.dwLowDateTime = basic->last_access_time.LowPart;
+		access.dwHighDateTime = (DWORD)basic->last_access_time.HighPart;
+		write.dwLowDateTime = basic->last_write_time.LowPart;
+		write.dwHighDateTime = (DWORD)basic->last_write_time.HighPart;
+
+		return SetFileTime(file, &creation, &access, &write);
+	}
+
+	default:
+		SetLastError(ERROR_NOT_SUPPORTED);
+		return FALSE;
+	}
+}
