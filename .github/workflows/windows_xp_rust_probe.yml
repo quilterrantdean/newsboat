@@ -352,7 +352,6 @@ jobs:
               echo '### SQLite build diagnostics'
               tail -n 40 "$log_file" | sed 's/^/- /'
             } >> "$GITHUB_STEP_SUMMARY"
-            exit "$status"
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=SQLite build diagnostics::$escaped"
@@ -405,7 +404,6 @@ jobs:
               echo '### libcurl build diagnostics'
               tail -n 40 "$log_file" | sed 's/^/- /'
             } >> "$GITHUB_STEP_SUMMARY"
-            exit "$status"
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=libcurl build diagnostics::$escaped"
