@@ -592,10 +592,10 @@ jobs:
               echo "::error title=MinGW32 failure tail::$escaped"
             done < <(tail -n 6 "$log_file")
             while IFS= read -r line; do
-              trimmed=$(printf '%s' "$line" | cut -c1-180)
+              trimmed=$(printf '%s' "$line" | sed 's#.*ld[.]exe: #ld.exe: #' | cut -c1-200)
               escaped=$(printf '%s' "$trimmed" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=MinGW32 error line::$escaped"
-            done < <(grep -inE 'ld[.]exe|cannot |error' "$log_file" | tail -n 8)
+            done < <(grep -iE 'ld[.]exe|cannot |error' "$log_file" | tail -n 10)
           fi
           exit "$status"
 
