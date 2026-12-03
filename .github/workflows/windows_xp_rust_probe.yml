@@ -319,6 +319,8 @@ jobs:
           if [ "$status" -eq 0 ]; then
             ar rcs "$compat_dir/libxpcompat.a" "$compat_dir/windows-xp-api-shim.o"
             nm -g "$compat_dir/libxpcompat.a" | sed 's/^/  /'
+            shim_symbols=$(nm -g "$compat_dir/libxpcompat.a" | awk 'NF >= 2 { print $NF }' | sort -u | tr '\n' ' ')
+            echo "::notice title=Windows XP API shim symbols::${shim_symbols}"
           fi
           exit "$status"
 
@@ -511,11 +513,7 @@ jobs:
               incompatible=$((incompatible + 1))
               echo "Missing on Windows XP (DLLs): $(printf '%s' "$bad_dlls" | tr '\n' ' ')" >> "$audit_file"
               for bad_dll in $bad_dlls; do
-                imported_from_bad=$(objdump -p "$exe" | awk -v wanted="$bad_dll" '
-                  /DLL Name:/ { current = $3 }
-                  /^[[:space:]]+[0-9a-f]+[[:space:]]+[0-9a-f]+[[:space:]]+[A-Za-z_]/ {
-                    if (current == wanted) { print $NF }
-                  }' | sort -u | tr '\n' ' ')
+                imported_from_bad=$(objdump -p "$exe" | grep -A 12 -i -F "$bad_dll" | tr -s ' \t' ' ' | tr '\n' '|')
                 echo "Imports from $bad_dll: ${imported_from_bad:-unknown}" >> "$audit_file"
               done
             fi
