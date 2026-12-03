@@ -25,7 +25,7 @@ port.
 | --- | --- |
 | `WaitOnAddress`, `WakeByAddressSingle`, `WakeByAddressAll` | ntdll keyed events (`NtCreateKeyedEvent`, `NtWaitForKeyedEvent`, `NtReleaseKeyedEvent`) |
 | `InitOnceBeginInitialize`, `InitOnceComplete`, `InitOnceExecuteOnce` | interlocked state plus a critical section |
-| `BCryptGenRandom` | `RtlGenRandom` (`SystemFunction036`, advapi32) |
+| `BCryptGenRandom`, `ProcessPrng` | `RtlGenRandom` (`SystemFunction036`, advapi32) |
 | `FlsAlloc`, `FlsFree`, `FlsGetValue`, `FlsSetValue` | the older TLS slots |
 | `CreateWaitableTimerExW` | `CreateWaitableTimerW` |
 | `GetSystemTimePreciseAsFileTime` | `GetSystemTimeAsFileTime` |
@@ -36,10 +36,11 @@ port.
 | `CreateSymbolicLinkW` | forwards to the system function when present, otherwise `ERROR_NOT_SUPPORTED` |
 
 Because some MinGW import libraries expose import pointers (`__imp__...`) in
-addition to direct thunk symbols, the link step uses
-`-Wl,--allow-multiple-definition` and the shim publishes the corresponding
-import pointer for `InitOnceExecuteOnce`. Otherwise that one API would still be
-imported from `kernel32.dll` and the executable would refuse to start on XP.
+addition to direct thunk symbols, the shim publishes those pointers as well and
+the link step uses `-Wl,--allow-multiple-definition`. The shim is passed to the
+linker as an object file *before* the static libraries: Rust's staticlib bundles
+its own `bcryptprimitives` import stubs, and those would otherwise win and keep
+`ProcessPrng` imported from a DLL that XP does not have.
 
 ## Known approximations
 
@@ -63,7 +64,23 @@ post-XP DLLs and functions (the audit fails the build if anything slips
 through). The binaries are uploaded as
 `newsboat-windows-xp-mingw32-experimental`.
 
+The same audit also inspects every MinGW runtime DLL that the executables import
+and reports (as warnings) the ones that still reference post-XP APIs. At the
+time of writing those were:
+
+| DLL | Post-XP imports |
+| --- | --- |
+| `libwinpthread-1.dll` | `GetTickCount64` |
+| `libstdc++-6.dll` | `GetDynamicTimeZoneInformation` |
+| `libsqlite3-0.dll` | SRW locks, `GetTickCount64` |
+| `libcurl-4.dll` | SRW locks, condition variables, `InitializeCriticalSectionEx`, `BCryptGenRandom` (from `bcrypt.dll`) |
+
+The shim cannot help here: a DLL's imports are bound to the exporting system
+DLL, not to symbols in `newsboat.exe`. Resolving those requires either linking
+these libraries statically (so the shim can satisfy the references) or shipping
+builds of them that target XP.
+
 **A green CI run is not proof of XP compatibility.** It cannot exercise the
-runtime behaviour of the shims, the bundled third-party DLLs (curl, sqlite,
-ncursesw, gettext, iconv) or the application itself. Those still have to be
-tested on a real Windows XP SP3 x86 installation (or a VM).
+runtime behaviour of the shims, the bundled third-party DLLs or the application
+itself. Those still have to be tested on a real Windows XP SP3 x86 installation
+(or a VM).
