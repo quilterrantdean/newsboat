@@ -356,6 +356,7 @@ jobs:
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=SQLite build diagnostics::$escaped"
             done < <(tail -n 12 "$log_file")
+            exit "$status"
           fi
 
       - name: Build libcurl with Schannel for Windows XP
@@ -382,6 +383,9 @@ jobs:
               -DCURL_USE_SCHANNEL=ON \
               -DCURL_USE_OPENSSL=OFF \
               -DCURL_ZLIB=ON \
+              -DCMAKE_PREFIX_PATH=/mingw32 \
+              -DZLIB_INCLUDE_DIR=/mingw32/include \
+              -DZLIB_LIBRARY=/mingw32/lib/libz.a \
               -DCURL_BROTLI=OFF \
               -DCURL_ZSTD=OFF \
               -DUSE_NGHTTP2=OFF \
@@ -408,6 +412,7 @@ jobs:
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=libcurl build diagnostics::$escaped"
             done < <(tail -n 12 "$log_file")
+            exit "$status"
           fi
 
       - name: Build the x86 libxml2 and json-c dependencies
