@@ -403,7 +403,7 @@ jobs:
           make -j2 \
             NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp" \
             PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread" \
-            LDFLAGS="-Wl,--subsystem,console:5.01" \
+            LDFLAGS="-L. -Wl,--subsystem,console:5.01" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
