@@ -419,8 +419,8 @@ jobs:
           nm -g "$compat_dir/libxpcompat.a" | grep -iE 'WaitOnAddress|WakeByAddress' | sed 's/^/  /' || true
           printf 'DEFINES+=-DLIBXML_STATIC\n' >> config.mk
           make -j2 \
-            NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp -lregex -lcurl -lsqlite3 -lxml2 -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll -lxpcompat" \
-            PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lregex -lcurl -lsqlite3 -lxml2 -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll -lxpcompat" \
+            NEWSBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lrsspp -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lxpcompat -lntdll" \
+            PODBOAT_LIBS="-lboat -lnewsboat -lfilter -lpthread -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -lbcrypt -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lxpcompat -lntdll" \
             LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -Wl,--subsystem,console:5.01" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
