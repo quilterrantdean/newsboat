@@ -619,24 +619,25 @@ jobs:
             fi
           done < "$seen"
 
-          cat > "$dist_dir/README-windows-xp.txt" <<'EOF'
-Newsboat for Windows x86 (experimental Windows XP build)
-=========================================================
-
-Run newsboat.exe or podboat.exe from this directory.  The executables need the
-DLLs that ship next to them (libcurl-4.dll, libsqlite3-0.dll, libncursesw6.dll,
-libintl-8.dll, libiconv-2.dll, libz-1.dll, libgcc_s_dw2-1.dll,
-libstdc++-6.dll, libwinpthread-1.dll, libsystre-0.dll); copying only the .exe
-files elsewhere will make Windows report a missing component.
-
-The executables themselves only import Windows XP-era system DLLs.  The bundled
-MinGW DLLs are currently the prebuilt MSYS2 binaries and still reference
-post-XP APIs, so they may fail to load on Windows XP.  See
-contrib/windows-xp-mingw32/README.md in the source tree.
-
-This build is experimental and has not been validated on a real Windows XP
-installation.
-EOF
+          printf '%s\n' \
+            'Newsboat for Windows x86 (experimental Windows XP build)' \
+            '=========================================================' \
+            '' \
+            'Run newsboat.exe or podboat.exe from this directory.  The executables need' \
+            'the DLLs that ship next to them (libcurl-4.dll, libsqlite3-0.dll,' \
+            'libncursesw6.dll, libintl-8.dll, libiconv-2.dll, libz-1.dll,' \
+            'libgcc_s_dw2-1.dll, libstdc++-6.dll, libwinpthread-1.dll,' \
+            'libsystre-0.dll); copying only the .exe files elsewhere will make Windows' \
+            'report a missing component.' \
+            '' \
+            'The executables themselves only import Windows XP-era system DLLs.  The' \
+            'bundled MinGW DLLs are currently the prebuilt MSYS2 binaries and still' \
+            'reference post-XP APIs, so they may fail to load on Windows XP.  See' \
+            'contrib/windows-xp-mingw32/README.md in the source tree.' \
+            '' \
+            'This build is experimental and has not been validated on a real Windows XP' \
+            'installation.' \
+            > "$dist_dir/README-windows-xp.txt"
           ls -l "$dist_dir"
           staged=$(ls "$dist_dir" | tr '\n' ' ')
           echo "::notice title=Staged Windows artifact::${staged}"
