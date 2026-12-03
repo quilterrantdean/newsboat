@@ -242,9 +242,8 @@ jobs:
           exit $process.ExitCode
 
   mingw32-native-build:
-    name: Newsboat MinGW32 application build (diagnostic)
+    name: Newsboat MinGW32 XP-compatible application build
     runs-on: windows-2022
-    continue-on-error: true
     env:
       CARGO_TARGET_I686_PC_WINDOWS_GNU_RUSTFLAGS: -C target-cpu=prescott -C target-feature=+crt-static
       CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER: i686-w64-mingw32-g++
@@ -518,6 +517,8 @@ jobs:
             fi
           done
           cat "$audit_file"
+          dll_list=$(sed -n 's/^Imported DLLs: //p' "$audit_file" | tr -s ' ' | tr ' ' ',' | sed 's/,$//')
+          echo "::notice title=Windows XP import audit::system DLLs imported: ${dll_list:-none}"
           {
             echo '### Windows XP import audit'
             sed 's/^/- /' "$audit_file"
