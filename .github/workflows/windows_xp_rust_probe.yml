@@ -536,8 +536,8 @@ jobs:
           fi
           printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -DNCURSES_STATIC -DLIBINTL_STATIC -DLIBICONV_STATIC -I%s\n' "$curl_include" >> config.mk
           shim_object="$compat_dir/windows-xp-api-shim.o"
-          vendor_libs="$sqlite_lib $curl_static"
-          vendor_libs="$vendor_libs -Wl,-Bstatic -lwinpthread -lncursesw -lintl -liconv -lz -lregex -ltre -lxml2 -ljson-c -lstfl -Wl,-Bdynamic"
+          vendor_libs="-Wl,--start-group $sqlite_lib $curl_static"
+          vendor_libs="$vendor_libs -Wl,-Bstatic -lwinpthread -lncursesw -lintl -liconv -lz -lregex -ltre -lxml2 -ljson-c -lstfl -Wl,-Bdynamic -Wl,--end-group"
           system_libs="-lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll -luser32 -liphlpapi -lgdi32"
           make -j2 \
             NEWSBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter -lrsspp $vendor_libs $system_libs" \
