@@ -338,6 +338,17 @@ BOOL WINAPI InitOnceExecuteOnce(PINIT_ONCE init_once,
 	return TRUE;
 }
 
+/*
+ * Some MinGW import libraries reference the import pointer (__imp__...) rather
+ * than the direct symbol, so the shim has to publish that pointer too.  The
+ * linker is invoked with --allow-multiple-definition, which makes the first
+ * definition (this one, because the archive precedes the system libraries)
+ * win over the genuine import thunk.
+ */
+PVOID shim_import_init_once_execute_once
+	__asm__("__imp__InitOnceExecuteOnce@16")
+		= (PVOID)&InitOnceExecuteOnce;
+
 /* ------------------------------------------------------------- BCrypt ----- */
 
 #define SHIM_BCRYPT_USE_SYSTEM_PREFERRED_RNG 0x00000002
