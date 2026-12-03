@@ -268,7 +268,7 @@ jobs:
       - name: Install the 32-bit MinGW dependencies
         run: |
           set +e
-          output="$(pacman -Sy --needed --noconfirm git make mingw-w64-i686-binutils mingw-w64-i686-crt mingw-w64-i686-gcc mingw-w64-i686-headers mingw-w64-i686-libgomp mingw-w64-i686-libstdc++ mingw-w64-i686-libwinpthread mingw-w64-i686-winpthreads mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-libiconv mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 cmake ninja 2>&1)"
+          output="$(pacman -Sy --needed --noconfirm git make mingw-w64-i686-binutils mingw-w64-i686-crt mingw-w64-i686-gcc mingw-w64-i686-headers mingw-w64-i686-libgomp mingw-w64-i686-libstdc++ mingw-w64-i686-libwinpthread mingw-w64-i686-winpthreads mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-libiconv mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 unzip cmake ninja 2>&1)"
           status=$?
           printf '%s\n' "$output"
           if [ "$status" -ne 0 ]; then
@@ -323,6 +323,86 @@ jobs:
             echo "::notice title=Windows XP API shim symbols::${shim_symbols}"
           fi
           exit "$status"
+
+      - name: Build SQLite for Windows XP
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-sqlite.log"
+          (
+            set -e
+            deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+            sqlite_dir="$deps_dir/sqlite"
+            mkdir -p "$sqlite_dir"
+            curl -LsS -o "$sqlite_dir/amalgamation.zip" \
+              "https://www.sqlite.org/2024/sqlite-amalgamation-3450300.zip"
+            unzip -q -o "$sqlite_dir/amalgamation.zip" -d "$sqlite_dir"
+            source_dir=$(find "$sqlite_dir" -maxdepth 1 -type d -name 'sqlite-amalgamation-*' | head -n 1)
+            gcc -O2 -march=prescott -D_WIN32_WINNT=0x0501 \
+              -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION \
+              -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 \
+              -c "$source_dir/sqlite3.c" -o "$sqlite_dir/sqlite3.o"
+            ar rcs "$sqlite_dir/libsqlite3.a" "$sqlite_dir/sqlite3.o"
+            ranlib "$sqlite_dir/libsqlite3.a"
+            echo "SQLITE_STATIC_LIB=$(cygpath -w "$sqlite_dir/libsqlite3.a")" >> "$GITHUB_ENV"
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### SQLite build diagnostics'
+              tail -n 40 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+
+      - name: Build libcurl with Schannel for Windows XP
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-curl.log"
+          (
+            set -e
+            deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+            curl_src="$deps_dir/curl"
+            curl_build="$deps_dir/curl-build"
+            curl_prefix="$deps_dir/curl-prefix"
+            rm -rf "$curl_src" "$curl_build" "$curl_prefix"
+            git clone --depth 1 --branch curl-8_10_1 https://github.com/curl/curl.git "$curl_src"
+            cmake -S "$curl_src" -B "$curl_build" -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe \
+              -DCMAKE_C_FLAGS="-O2 -march=prescott -D_WIN32_WINNT=0x0501" \
+              -DCMAKE_INSTALL_PREFIX="$curl_prefix" \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DBUILD_CURL_EXE=OFF \
+              -DBUILD_TESTING=OFF \
+              -DCURL_USE_SCHANNEL=ON \
+              -DCURL_USE_OPENSSL=OFF \
+              -DCURL_ZLIB=ON \
+              -DCURL_BROTLI=OFF \
+              -DCURL_ZSTD=OFF \
+              -DUSE_NGHTTP2=OFF \
+              -DUSE_NGTCP2=OFF \
+              -DUSE_QUICHE=OFF \
+              -DCURL_USE_LIBSSH2=OFF \
+              -DCURL_USE_LIBPSL=OFF \
+              -DUSE_LIBIDN2=OFF \
+              -DCURL_DISABLE_LDAP=ON \
+              -DCURL_DISABLE_LDAPS=ON \
+              -DENABLE_CURLDEBUG=OFF
+            cmake --build "$curl_build" --parallel 2
+            cmake --install "$curl_build"
+            echo "CURL_STATIC_PREFIX=$(cygpath -w "$curl_prefix")" >> "$GITHUB_ENV"
+            ls -l "$curl_prefix/lib" "$curl_prefix/include/curl" | head -n 40
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### libcurl build diagnostics'
+              tail -n 40 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
 
       - name: Build the x86 libxml2 and json-c dependencies
         run: |
@@ -432,11 +512,17 @@ jobs:
           log_file="$(cygpath -u "$RUNNER_TEMP")/newsboat-mingw32-build.log"
           rust_lib_dir="$(cygpath -u "$CARGO_TARGET_DIR")/$CARGO_BUILD_TARGET/release"
           compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
-          printf 'DEFINES+=-DLIBXML_STATIC\n' >> config.mk
+          curl_prefix="$(cygpath -u "$CURL_STATIC_PREFIX")"
+          sqlite_lib="$(cygpath -u "$SQLITE_STATIC_LIB")"
+          printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -I%s/include\n' "$curl_prefix" >> config.mk
+          shim_object="$compat_dir/windows-xp-api-shim.o"
+          vendor_libs="$sqlite_lib $curl_prefix/lib/libcurl.a"
+          vendor_libs="$vendor_libs -Wl,-Bstatic -lwinpthread -lncursesw -lintl -liconv -lz -lregex -lxml2 -ljson-c -lstfl -Wl,-Bdynamic"
+          system_libs="-lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll -luser32 -liphlpapi -lgdi32"
           make -j2 \
-            NEWSBOAT_LIBS="$compat_dir/windows-xp-api-shim.o -lboat -lnewsboat -lfilter -lpthread -lrsspp -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll" \
-            PODBOAT_LIBS="$compat_dir/windows-xp-api-shim.o -lboat -lnewsboat -lfilter -lpthread -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll" \
-            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01" \
+            NEWSBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter -lrsspp $vendor_libs $system_libs" \
+            PODBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter $vendor_libs $system_libs" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then

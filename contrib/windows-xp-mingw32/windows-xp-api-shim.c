@@ -21,6 +21,11 @@
  *  - Locale APIs fall back to the LCID-based functions that XP ships.
  *  - CreateSymbolicLinkW reports ERROR_NOT_SUPPORTED (XP has no symbolic
  *    links for unprivileged callers).
+ *  - SRW locks are heap critical sections; shared acquisition is serialised
+ *    like exclusive acquisition (correct, just less concurrent).
+ *  - Condition variables are counting semaphores plus a waiter counter.
+ *  - GetTickCount64, InitializeCriticalSectionEx and
+ *    GetDynamicTimeZoneInformation fall back to their XP equivalents.
  */
 
 #include <windows.h>
@@ -197,6 +202,266 @@ VOID WINAPI WakeByAddressAll(PVOID address)
 				&no_wait))) {
 		/* Release waiters until none are left for this address. */
 	}
+}
+
+/* ------------------------------------------------------- srw locks ------- */
+
+/*
+ * SRWLOCK is a single pointer; the shim stores a heap CRITICAL_SECTION there.
+ * Shared acquisition is implemented as exclusive acquisition: slower under
+ * read contention, but semantically correct.
+ */
+
+static CRITICAL_SECTION* srw_lock_for(PVOID* lock_word)
+{
+	CRITICAL_SECTION* created = NULL;
+	PVOID installed = NULL;
+
+	if (*lock_word != NULL) {
+		return (CRITICAL_SECTION*)*lock_word;
+	}
+
+	created = (CRITICAL_SECTION*)HeapAlloc(GetProcessHeap(), 0,
+		sizeof(*created));
+	if (created == NULL) {
+		return NULL;
+	}
+	InitializeCriticalSection(created);
+
+	installed = (PVOID)InterlockedCompareExchange((volatile LONG*)lock_word,
+		(LONG)created, 0);
+	if (installed != NULL) {
+		DeleteCriticalSection(created);
+		HeapFree(GetProcessHeap(), 0, created);
+		return (CRITICAL_SECTION*)installed;
+	}
+
+	return created;
+}
+
+VOID WINAPI InitializeSRWLock(PSRWLOCK lock)
+{
+	*(PVOID*)lock = NULL;
+}
+
+VOID WINAPI AcquireSRWLockExclusive(PSRWLOCK lock)
+{
+	CRITICAL_SECTION* section = srw_lock_for((PVOID*)lock);
+	if (section != NULL) {
+		EnterCriticalSection(section);
+	}
+}
+
+VOID WINAPI AcquireSRWLockShared(PSRWLOCK lock)
+{
+	AcquireSRWLockExclusive(lock);
+}
+
+VOID WINAPI ReleaseSRWLockExclusive(PSRWLOCK lock)
+{
+	CRITICAL_SECTION* section = (CRITICAL_SECTION*)*(PVOID*)lock;
+	if (section != NULL) {
+		LeaveCriticalSection(section);
+	}
+}
+
+VOID WINAPI ReleaseSRWLockShared(PSRWLOCK lock)
+{
+	ReleaseSRWLockExclusive(lock);
+}
+
+BOOLEAN WINAPI TryAcquireSRWLockExclusive(PSRWLOCK lock)
+{
+	CRITICAL_SECTION* section = srw_lock_for((PVOID*)lock);
+	if (section == NULL) {
+		return FALSE;
+	}
+	return TryEnterCriticalSection(section) ? TRUE : FALSE;
+}
+
+BOOLEAN WINAPI TryAcquireSRWLockShared(PSRWLOCK lock)
+{
+	return TryAcquireSRWLockExclusive(lock);
+}
+
+/* ------------------------------------------------ condition variables ---- */
+
+typedef struct {
+	HANDLE semaphore;
+	LONG waiters;
+	CRITICAL_SECTION guard;
+	LONG initialized;
+} shim_condition_variable;
+
+static shim_condition_variable* condition_variable_for(PVOID* variable_word)
+{
+	shim_condition_variable* created = NULL;
+	PVOID installed = NULL;
+
+	if (*variable_word != NULL) {
+		return (shim_condition_variable*)*variable_word;
+	}
+
+	created = (shim_condition_variable*)HeapAlloc(GetProcessHeap(), 0,
+		sizeof(*created));
+	if (created == NULL) {
+		return NULL;
+	}
+
+	created->semaphore = CreateSemaphoreW(NULL, 0, 0x7FFFFFFF, NULL);
+	if (created->semaphore == NULL) {
+		HeapFree(GetProcessHeap(), 0, created);
+		return NULL;
+	}
+	created->waiters = 0;
+	created->initialized = 1;
+	InitializeCriticalSection(&created->guard);
+
+	installed = (PVOID)InterlockedCompareExchange((volatile LONG*)variable_word,
+		(LONG)created, 0);
+	if (installed != NULL) {
+		DeleteCriticalSection(&created->guard);
+		CloseHandle(created->semaphore);
+		HeapFree(GetProcessHeap(), 0, created);
+		return (shim_condition_variable*)installed;
+	}
+
+	return created;
+}
+
+VOID WINAPI InitializeConditionVariable(PCONDITION_VARIABLE variable)
+{
+	*(PVOID*)variable = NULL;
+}
+
+static BOOL wait_on_condition_variable(shim_condition_variable* variable,
+	DWORD milliseconds)
+{
+	DWORD result = 0;
+
+	EnterCriticalSection(&variable->guard);
+	variable->waiters++;
+	LeaveCriticalSection(&variable->guard);
+
+	result = WaitForSingleObject(variable->semaphore, milliseconds);
+
+	EnterCriticalSection(&variable->guard);
+	variable->waiters--;
+	LeaveCriticalSection(&variable->guard);
+
+	if (result == WAIT_TIMEOUT) {
+		SetLastError(ERROR_TIMEOUT);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+BOOL WINAPI SleepConditionVariableCS(PCONDITION_VARIABLE variable,
+	PCRITICAL_SECTION section, DWORD milliseconds)
+{
+	shim_condition_variable* internal = condition_variable_for(
+		(PVOID*)variable);
+	BOOL result = FALSE;
+
+	if (internal == NULL) {
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+		return FALSE;
+	}
+
+	LeaveCriticalSection(section);
+	result = wait_on_condition_variable(internal, milliseconds);
+	EnterCriticalSection(section);
+
+	return result;
+}
+
+BOOL WINAPI SleepConditionVariableSRW(PCONDITION_VARIABLE variable,
+	PSRWLOCK lock, DWORD milliseconds, ULONG flags)
+{
+	shim_condition_variable* internal = condition_variable_for(
+		(PVOID*)variable);
+	CRITICAL_SECTION* section = (CRITICAL_SECTION*)*(PVOID*)lock;
+	BOOL result = FALSE;
+
+	(void)flags;
+
+	if (internal == NULL) {
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+		return FALSE;
+	}
+	if (section == NULL) {
+		SetLastError(ERROR_INVALID_HANDLE);
+		return FALSE;
+	}
+
+	LeaveCriticalSection(section);
+	result = wait_on_condition_variable(internal, milliseconds);
+	EnterCriticalSection(section);
+
+	return result;
+}
+
+VOID WINAPI WakeConditionVariable(PCONDITION_VARIABLE variable)
+{
+	shim_condition_variable* internal = condition_variable_for(
+		(PVOID*)variable);
+
+	if (internal == NULL) {
+		return;
+	}
+
+	EnterCriticalSection(&internal->guard);
+	if (internal->waiters > 0) {
+		ReleaseSemaphore(internal->semaphore, 1, NULL);
+	}
+	LeaveCriticalSection(&internal->guard);
+}
+
+VOID WINAPI WakeAllConditionVariable(PCONDITION_VARIABLE variable)
+{
+	shim_condition_variable* internal = condition_variable_for(
+		(PVOID*)variable);
+
+	if (internal == NULL) {
+		return;
+	}
+
+	EnterCriticalSection(&internal->guard);
+	if (internal->waiters > 0) {
+		ReleaseSemaphore(internal->semaphore, internal->waiters, NULL);
+	}
+	LeaveCriticalSection(&internal->guard);
+}
+
+/* ------------------------------------------------------------ misc ------- */
+
+BOOL WINAPI InitializeCriticalSectionEx(PCRITICAL_SECTION section, DWORD spin,
+	DWORD flags)
+{
+	(void)spin;
+	(void)flags;
+	InitializeCriticalSection(section);
+	return TRUE;
+}
+
+ULONGLONG WINAPI GetTickCount64(VOID)
+{
+	return (ULONGLONG)GetTickCount();
+}
+
+DWORD WINAPI GetDynamicTimeZoneInformation(
+	PDYNAMIC_TIME_ZONE_INFORMATION information)
+{
+	DWORD result = 0;
+
+	if (information == NULL) {
+		return TIME_ZONE_ID_INVALID;
+	}
+
+	ZeroMemory(information, sizeof(*information));
+	result = GetTimeZoneInformation((LPTIME_ZONE_INFORMATION)information);
+	information->DynamicDaylightTimeDisabled = 0;
+	return result;
 }
 
 /* ------------------------------------------------------ one-time init ----- */
