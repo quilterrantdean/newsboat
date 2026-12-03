@@ -518,8 +518,10 @@ jobs:
           log_file="$(cygpath -u "$RUNNER_TEMP")/newsboat-mingw32-build.log"
           rust_lib_dir="$(cygpath -u "$CARGO_TARGET_DIR")/$CARGO_BUILD_TARGET/release"
           compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
-          curl_prefix="$(cygpath -u "$CURL_STATIC_PREFIX")"
-          sqlite_lib="$(cygpath -u "$SQLITE_STATIC_LIB")"
+          deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+          curl_prefix="$deps_dir/curl-prefix"
+          sqlite_lib="$deps_dir/sqlite/libsqlite3.a"
+          ls -l "$curl_prefix/lib" "$sqlite_lib" || true
           printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -I%s/include\n' "$curl_prefix" >> config.mk
           shim_object="$compat_dir/windows-xp-api-shim.o"
           vendor_libs="$sqlite_lib $curl_prefix/lib/libcurl.a"
