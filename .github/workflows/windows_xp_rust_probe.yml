@@ -525,7 +525,13 @@ jobs:
           echo "::notice title=libcurl static archive::${curl_static:-not found}"
           ls -l "$sqlite_lib" "$curl_include/curl/curl.h" 2>&1 || true
           if [ -z "$curl_static" ]; then
-            find "$deps_dir" -maxdepth 4 -name '*.a' | head -n 30
+            find "$deps_dir" -maxdepth 5 -name '*.a' | head -n 30
+            while IFS= read -r archive; do
+              echo "::error title=Available static archive::$archive"
+            done < <(find "$deps_dir" -maxdepth 5 -name '*.a' | head -n 20)
+            while IFS= read -r entry; do
+              echo "::error title=Curl build tree::$entry"
+            done < <(find "$deps_dir/curl-build" "$deps_dir/curl-prefix" -maxdepth 3 \( -name 'libcurl*' -o -name 'lib' \) | head -n 20)
             echo "::error title=libcurl static archive::libcurl.a was not produced by the curl build"
             exit 1
           fi
