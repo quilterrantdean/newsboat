@@ -25,6 +25,10 @@
 
 #include <windows.h>
 
+#ifndef LOCALE_NAME_USER_DEFAULT
+#define LOCALE_NAME_USER_DEFAULT NULL
+#endif
+
 typedef LONG NTSTATUS;
 
 #define STATUS_SUCCESS ((NTSTATUS)0)

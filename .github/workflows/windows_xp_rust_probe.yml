@@ -412,7 +412,10 @@ jobs:
               echo '### Windows XP synchronization shim compilation diagnostics'
               head -n 30 "$compat_dir/shim.log" | sed 's/^/- /'
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error title=XP synchronization shim compilation::$shim_status"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=XP synchronization shim compilation::$escaped"
+            done < <(head -n 6 "$compat_dir/shim.log")
             exit "$shim_status"
           fi
           ar rcs "$compat_dir/libxpcompat.a" "$compat_dir/windows-xp-api-shim.o"
