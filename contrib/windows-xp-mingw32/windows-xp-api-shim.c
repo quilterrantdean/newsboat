@@ -464,6 +464,64 @@ DWORD WINAPI GetDynamicTimeZoneInformation(
 	return result;
 }
 
+/*
+ * libwinpthread, the Rust standard libraries and libstdc++ are all built
+ * against headers that mark these functions as "dllimport", so their objects
+ * reference the import pointer (__imp_...) instead of the plain symbol.  The
+ * shim therefore has to publish the pointers as well, otherwise the calls slip
+ * through to the kernel32 import table and the resulting executable no longer
+ * loads on Windows XP.  Both the stdcall-decorated spelling used by the MinGW
+ * import libraries and the undecorated spellings appear in practice, so all of
+ * them are defined; --allow-multiple-definition keeps this definition because
+ * the shim object precedes the system libraries on the link line.
+ */
+PVOID shim_import_get_tick_count_64 __asm__("__imp__GetTickCount64@0")
+	= (PVOID)&GetTickCount64;
+PVOID shim_import_get_tick_count_64_undecorated __asm__("__imp_GetTickCount64")
+	= (PVOID)&GetTickCount64;
+PVOID shim_import_get_tick_count_64_bundled __asm__("_imp_GetTickCount64")
+	= (PVOID)&GetTickCount64;
+
+PVOID shim_import_initialize_critical_section_ex
+	__asm__("__imp__InitializeCriticalSectionEx@12")
+		= (PVOID)&InitializeCriticalSectionEx;
+PVOID shim_import_initialize_critical_section_ex_undecorated
+	__asm__("__imp_InitializeCriticalSectionEx")
+		= (PVOID)&InitializeCriticalSectionEx;
+PVOID shim_import_initialize_critical_section_ex_bundled
+	__asm__("_imp_InitializeCriticalSectionEx")
+		= (PVOID)&InitializeCriticalSectionEx;
+
+PVOID shim_import_initialize_condition_variable
+	__asm__("__imp__InitializeConditionVariable@4")
+		= (PVOID)&InitializeConditionVariable;
+PVOID shim_import_initialize_condition_variable_undecorated
+	__asm__("__imp_InitializeConditionVariable")
+		= (PVOID)&InitializeConditionVariable;
+PVOID shim_import_initialize_condition_variable_bundled
+	__asm__("_imp_InitializeConditionVariable")
+		= (PVOID)&InitializeConditionVariable;
+
+PVOID shim_import_sleep_condition_variable_cs
+	__asm__("__imp__SleepConditionVariableCS@12")
+		= (PVOID)&SleepConditionVariableCS;
+PVOID shim_import_sleep_condition_variable_cs_undecorated
+	__asm__("__imp_SleepConditionVariableCS")
+		= (PVOID)&SleepConditionVariableCS;
+PVOID shim_import_sleep_condition_variable_cs_bundled
+	__asm__("_imp_SleepConditionVariableCS")
+		= (PVOID)&SleepConditionVariableCS;
+
+PVOID shim_import_wake_condition_variable
+	__asm__("__imp__WakeConditionVariable@4")
+		= (PVOID)&WakeConditionVariable;
+PVOID shim_import_wake_condition_variable_undecorated
+	__asm__("__imp_WakeConditionVariable")
+		= (PVOID)&WakeConditionVariable;
+PVOID shim_import_wake_condition_variable_bundled
+	__asm__("_imp_WakeConditionVariable")
+		= (PVOID)&WakeConditionVariable;
+
 /* ------------------------------------------------------ one-time init ----- */
 
 /*
