@@ -5,12 +5,50 @@
 #include <glob.h>
 #endif
 #include <iostream>
+#ifdef _WIN32
+#include <conio.h>
+#else
+#include <unistd.h>
+#endif
+
 #include "logger.h"
 
 #include "configcontainer.h"
 #include "utils.h"
 
 namespace newsboat {
+
+namespace {
+
+std::string prompt_for_password(const std::string& prompt)
+{
+#ifdef _WIN32
+	std::cout << prompt << std::flush;
+	std::string password;
+	for (;;) {
+		const int ch = _getch();
+		if (ch == '\r' || ch == '\n') {
+			break;
+		}
+		if (ch == 8 || ch == 127) {
+			if (!password.empty()) {
+				password.pop_back();
+			}
+		} else if (ch == 0 || ch == 0xE0) {
+			_getch();
+		} else {
+			password.push_back(static_cast<char>(ch));
+		}
+	}
+	std::cout << std::endl;
+	return password;
+#else
+	const char* password = getpass(prompt.c_str());
+	return password == nullptr ? "" : password;
+#endif
+}
+
+} // namespace
 
 RemoteApi::RemoteApi(ConfigContainer& c)
 	: cfg(c)
@@ -114,8 +152,8 @@ Credentials RemoteApi::get_credentials(const std::string& scope,
 				std::cout.flush();
 			}
 			// Find a way to do this in C++ by removing cin echoing.
-			std::string pass_prompt = "Password for " + name + ": ";
-			pass = std::string(getpass(pass_prompt.c_str()));
+			const std::string pass_prompt = "Password for " + name + ": ";
+			pass = prompt_for_password(pass_prompt);
 		}
 
 		if (pass.empty()) {
