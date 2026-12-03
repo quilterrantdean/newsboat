@@ -598,73 +598,60 @@ jobs:
           objdump -p newsboat.exe | grep -q 'MajorSubsystemVersion[[:space:]]*5'
           objdump -p newsboat.exe | grep -q 'MinorSubsystemVersion[[:space:]]*1'
 
-      - name: Stage the executables with their MinGW runtime DLLs
+      - name: Stage the self-contained executables
         run: |
           set +e
           workspace="$(cygpath -u "$GITHUB_WORKSPACE")"
-          temp_dir="$(cygpath -u "$RUNNER_TEMP")"
           dist_dir="$workspace/dist/newsboat-windows-xp-mingw32"
           rm -rf "$workspace/dist"
           mkdir -p "$dist_dir"
           cp newsboat.exe podboat.exe "$dist_dir/"
 
-          pending="$temp_dir/pending-dlls.txt"
-          seen="$temp_dir/seen-dlls.txt"
-          : > "$seen"
-          for exe in newsboat.exe podboat.exe; do
-            objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p'
-          done | sort -u > "$pending"
-
-          while [ -s "$pending" ]; do
-            dll=$(head -n 1 "$pending")
-            tail -n +2 "$pending" > "$pending.next"
-            mv "$pending.next" "$pending"
-            if grep -qxF "$dll" "$seen"; then
-              continue
-            fi
-            printf '%s\n' "$dll" >> "$seen"
-            if [ -f "/mingw32/bin/$dll" ]; then
-              cp -f "/mingw32/bin/$dll" "$dist_dir/"
-              objdump -p "/mingw32/bin/$dll" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' >> "$pending"
-            fi
-          done
-
+          # Everything except the Windows system DLLs is linked in statically, so
+          # anything else in the import table means the static link regressed.
           system_dlls='^(kernel32|user32|advapi32|shell32|ole32|oleaut32|ws2_32|wsock32|ntdll|msvcrt|gdi32|userenv|secur32|crypt32|iphlpapi|comdlg32|comctl32|winmm|imm32|rpcrt4|shlwapi|version|wldap32|psapi|mswsock|dnsapi|normaliz|setupapi|uxtheme|mpr|netapi32|dbghelp|bcrypt|bcryptprimitives)\.dll$'
-          missing=0
+          imported_dlls="$(for exe in newsboat.exe podboat.exe; do
+            objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p'
+          done | sort -u)"
+          unexpected=0
           while IFS= read -r dll; do
-            if printf '%s\n' "$dll" | grep -qiE "$system_dlls"; then
-              continue
+            [ -n "$dll" ] || continue
+            if ! printf '%s\n' "$dll" | grep -qiE "$system_dlls"; then
+              echo "::error title=Unexpected runtime DLL::$dll is imported, so the build is not self-contained"
+              unexpected=$((unexpected + 1))
             fi
-            if [ ! -f "$dist_dir/$dll" ]; then
-              echo "::error title=Missing runtime DLL::$dll is imported but was not staged"
-              missing=$((missing + 1))
-            fi
-          done < "$seen"
+          done <<< "$imported_dlls"
 
           printf '%s\n' \
             'Newsboat for Windows x86 (experimental Windows XP build)' \
             '=========================================================' \
             '' \
-            'Run newsboat.exe or podboat.exe from this directory.  The executables need' \
-            'the DLLs that ship next to them (libcurl-4.dll, libsqlite3-0.dll,' \
-            'libncursesw6.dll, libintl-8.dll, libiconv-2.dll, libz-1.dll,' \
-            'libgcc_s_dw2-1.dll, libstdc++-6.dll, libwinpthread-1.dll,' \
-            'libsystre-0.dll); copying only the .exe files elsewhere will make Windows' \
-            'report a missing component.' \
+            'Unpack this directory anywhere and run newsboat.exe or podboat.exe.  The' \
+            'executables are self-contained: every dependency (SQLite, libcurl with the' \
+            'Windows Schannel TLS backend, ncursesw, STFL, libxml2, json-c, gettext,' \
+            'libiconv, zlib and the mingw-w64 runtime) is linked in statically, so there' \
+            'are no DLLs to copy alongside them.' \
             '' \
-            'The executables themselves only import Windows XP-era system DLLs.  The' \
-            'bundled MinGW DLLs are currently the prebuilt MSYS2 binaries and still' \
-            'reference post-XP APIs, so they may fail to load on Windows XP.  See' \
-            'contrib/windows-xp-mingw32/README.md in the source tree.' \
+            'The only imports are Windows system DLLs that ship with Windows XP SP3:' \
+            ' KERNEL32, USER32, ADVAPI32, WS2_32, IPHLPAPI, USERENV, NTDLL and msvcrt.' \
+            'The Vista-era APIs the toolchain still references (GetTickCount64,' \
+            'condition variables, InitializeCriticalSectionEx and friends) are provided' \
+            'by the compatibility shim built from contrib/windows-xp-mingw32.' \
+            '' \
+            'Windows XP SP3 only offers TLS 1.0 through Schannel, so feeds behind a' \
+            'server that insists on TLS 1.2 or newer cannot be fetched from XP, and' \
+            'modern certificate chains may fail to verify because the XP root store is' \
+            'long out of date.' \
             '' \
             'This build is experimental and has not been validated on a real Windows XP' \
             'installation.' \
             > "$dist_dir/README-windows-xp.txt"
+
           ls -l "$dist_dir"
           staged=$(ls "$dist_dir" | tr '\n' ' ')
           echo "::notice title=Staged Windows artifact::${staged}"
 
-          if [ "$missing" -ne 0 ]; then
+          if [ "$unexpected" -ne 0 ]; then
             exit 1
           fi
 
@@ -700,6 +687,7 @@ jobs:
           dist_dir="$(cygpath -u "$GITHUB_WORKSPACE")/dist/newsboat-windows-xp-mingw32"
           : > "$runtime_dll_audit"
           for dll_path in "$dist_dir"/*.dll; do
+            [ -e "$dll_path" ] || continue
             dll=$(basename "$dll_path")
             case "$dll" in
               api-ms-win-*|ext-ms-*) continue ;;
@@ -719,7 +707,7 @@ jobs:
           if [ -s "$runtime_dll_audit" ]; then
             {
               echo '### Windows XP runtime DLL audit'
-              echo 'These bundled MinGW DLLs still import post-XP APIs and must be replaced with XP-compatible builds before shipping:'
+              echo 'These DLLs still import post-XP APIs and must be replaced with XP-compatible builds before shipping:'
               sed 's/^/- /' "$runtime_dll_audit"
             } >> "$GITHUB_STEP_SUMMARY"
           fi

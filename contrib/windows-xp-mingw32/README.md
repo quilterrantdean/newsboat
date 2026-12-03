@@ -11,10 +11,14 @@ Windows XP:
 The workflow in `.github/workflows/windows_xp_rust_probe.yml` therefore
 
 1. links with `-Wl,--subsystem,console:5.01` so the loader accepts the image on
-   XP, and
-2. links `windows-xp-api-shim.c` (built as `libxpcompat.a`), which implements
-   the post-XP entry points that the binaries reference, using only primitives
-   that XP's kernel and ntdll provide.
+   XP,
+2. links `windows-xp-api-shim.c` (compiled to `windows-xp-api-shim.o`), which
+   implements the post-XP entry points that the binaries reference, using only
+   primitives that XP's kernel and ntdll provide, and
+3. links every third-party dependency statically (SQLite, libcurl with the
+   Schannel backend, ncursesw, STFL, libxml2, json-c, gettext, libiconv, zlib,
+   libwinpthread, libstdc++ and libgcc), so the resulting executables import
+   nothing but the system DLLs that Windows XP ships.
 
 `wcwidth.c`/`wcwidth.h` are used when building STFL against the MinGW ncurses
 port.
@@ -61,26 +65,33 @@ These are compatibility shims, not reimplementations of the NT kernel:
 CI builds `newsboat.exe` and `podboat.exe`, checks that both are 32-bit PE
 images with subsystem 5.01, and audits their import tables against a list of
 post-XP DLLs and functions (the audit fails the build if anything slips
-through). The artifact `newsboat-windows-xp-mingw32-experimental` contains the
-two executables together with every MinGW DLL they need, so it can be unpacked
-and run as-is; running the `.exe` files without those DLLs fails with "unable to
-locate component".
+through). The staging step additionally fails the build if either executable
+imports anything other than a Windows system DLL, so the artifact
+`newsboat-windows-xp-mingw32-experimental` is just `newsboat.exe`,
+`podboat.exe` and a short `README-windows-xp.txt`: unpack the directory anywhere
+and run, with no DLLs to carry along.
 
-The same audit also inspects every MinGW runtime DLL that the executables import
-and reports (as warnings) the ones that still reference post-XP APIs. At the
-time of writing those were:
+The import tables currently reference only `KERNEL32.dll`, `USER32.dll`,
+`ADVAPI32.dll`, `WS2_32.dll`, `IPHLPAPI.DLL`, `USERENV.dll`, `NTDLL.dll` and
+`msvcrt.dll`.
 
-| DLL | Post-XP imports |
-| --- | --- |
-| `libwinpthread-1.dll` | `GetTickCount64` |
-| `libstdc++-6.dll` | `GetDynamicTimeZoneInformation` |
-| `libsqlite3-0.dll` | SRW locks, `GetTickCount64` |
-| `libcurl-4.dll` | SRW locks, condition variables, `InitializeCriticalSectionEx`, `BCryptGenRandom` (from `bcrypt.dll`) |
+TLS comes from Schannel, so HTTPS support on XP is limited to what XP's own
+Schannel offers (TLS 1.0) and to the certificates in the XP root store.
 
 The shim cannot help here: a DLL's imports are bound to the exporting system
-DLL, not to symbols in `newsboat.exe`. Resolving those requires either linking
-these libraries statically (so the shim can satisfy the references) or shipping
-builds of them that target XP.
+DLL, not to symbols in `newsboat.exe`. That is why the build now links these
+libraries statically instead of shipping them next to the executables; the
+references land in `newsboat.exe` itself, where the shim can satisfy them.
+
+Because libwinpthread, libstdc++ and the Rust standard library were compiled
+against headers that mark the Vista-era functions as `dllimport`, their objects
+call through the import pointers (`__imp__GetTickCount64@0`,
+`__imp__InitializeConditionVariable@4`, ...) rather than the plain symbols. The
+shim publishes those pointers too, so the calls reach the shim instead of the
+`kernel32` import table; without them the executables link, but still list
+`GetTickCount64`, `InitializeConditionVariable`, `SleepConditionVariableCS`,
+`WakeConditionVariable` and `InitializeCriticalSectionEx` as kernel32 imports
+and fail to start on XP.
 
 **A green CI run is not proof of XP compatibility.** It cannot exercise the
 runtime behaviour of the shims, the bundled third-party DLLs or the application
