@@ -438,6 +438,10 @@ jobs:
             done < <(grep -n -E '(^|[[:space:]])(fatal )?error:|undefined reference|collect2:|make(\[[0-9]+\])?: \*\*\*' "$log_file" | head -n 80)
             while IFS= read -r line; do
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=MinGW32 linker context::$escaped"
+            done < <(grep -n -B 30 -A 5 -E 'collect2[.]exe|ld[.]exe:|cannot find|undefined reference|multiple definition' "$log_file" | tail -n 80)
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=MinGW32 final build output::$escaped"
             done < <(tail -n 20 "$log_file")
           fi
