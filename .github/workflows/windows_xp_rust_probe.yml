@@ -519,12 +519,19 @@ jobs:
           rust_lib_dir="$(cygpath -u "$CARGO_TARGET_DIR")/$CARGO_BUILD_TARGET/release"
           compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
           deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
-          curl_prefix="$deps_dir/curl-prefix"
           sqlite_lib="$deps_dir/sqlite/libsqlite3.a"
-          ls -l "$curl_prefix/lib" "$sqlite_lib" || true
-          printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -I%s/include\n' "$curl_prefix" >> config.mk
+          curl_include="$deps_dir/curl/include"
+          curl_static=$(find "$deps_dir/curl-build" "$deps_dir/curl-prefix" -name 'libcurl.a' 2>/dev/null | head -n 1)
+          echo "::notice title=libcurl static archive::${curl_static:-not found}"
+          ls -l "$sqlite_lib" "$curl_include/curl/curl.h" 2>&1 || true
+          if [ -z "$curl_static" ]; then
+            find "$deps_dir" -maxdepth 4 -name '*.a' | head -n 30
+            echo "::error title=libcurl static archive::libcurl.a was not produced by the curl build"
+            exit 1
+          fi
+          printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -I%s\n' "$curl_include" >> config.mk
           shim_object="$compat_dir/windows-xp-api-shim.o"
-          vendor_libs="$sqlite_lib $curl_prefix/lib/libcurl.a"
+          vendor_libs="$sqlite_lib $curl_static"
           vendor_libs="$vendor_libs -Wl,-Bstatic -lwinpthread -lncursesw -lintl -liconv -lz -lregex -lxml2 -ljson-c -lstfl -Wl,-Bdynamic"
           system_libs="-lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll -luser32 -liphlpapi -lgdi32"
           make -j2 \
