@@ -35,22 +35,30 @@ __declspec(dllimport) NTSTATUS NTAPI NtReleaseKeyedEvent(HANDLE KeyedEventHandle
 	PLARGE_INTEGER Timeout);
 
 static HANDLE keyed_event = NULL;
-static INIT_ONCE keyed_event_once = INIT_ONCE_STATIC_INIT;
-
-static BOOL CALLBACK create_keyed_event(PINIT_ONCE once, PVOID parameter,
-	PVOID* context)
-{
-	(void)once;
-	(void)parameter;
-	(void)context;
-
-	return NT_SUCCESS(NtCreateKeyedEvent(&keyed_event, MAXIMUM_ALLOWED, NULL, 0))
-		&& keyed_event != NULL;
-}
+static volatile LONG keyed_event_state = 0;
 
 static VOID ensure_keyed_event(VOID)
 {
-	InitOnceExecuteOnce(&keyed_event_once, create_keyed_event, NULL, NULL);
+	if (keyed_event_state == 2) {
+		return;
+	}
+
+	if (InterlockedCompareExchange(&keyed_event_state, 1, 0) == 0) {
+		HANDLE created = NULL;
+		if (NT_SUCCESS(NtCreateKeyedEvent(&created, MAXIMUM_ALLOWED, NULL,
+					0))) {
+			keyed_event = created;
+		}
+		InterlockedExchange(&keyed_event_state, 2);
+		return;
+	}
+
+	/* Another thread is creating the keyed event; XP has no
+	 * InitializeCriticalSectionEx-based condition variable to wait on, so
+	 * spin for the very short creation window. */
+	while (keyed_event_state != 2) {
+		Sleep(0);
+	}
 }
 
 static BOOL memory_equals(volatile VOID* address, PVOID compare_address,
