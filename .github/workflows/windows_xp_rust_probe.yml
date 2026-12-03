@@ -468,6 +468,10 @@ jobs:
               escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error title=MinGW32 compiler diagnostic::$escaped"
             done < <(grep -n -E '(^|[[:space:]])(fatal )?error:|undefined reference|collect2:|make(\[[0-9]+\])?: \*\*\*' "$log_file" | head -n 80)
+            undefined_symbols=$(grep -oE "undefined reference to .[^']+'" "$log_file" | sed "s/.*[\`']//; s/'$//" | sort -u | tr '\n' ' ')
+            missing_libraries=$(grep -oE 'cannot find -l[A-Za-z0-9_+-]+' "$log_file" | sort -u | tr '\n' ' ')
+            multiple_definitions=$(grep -oE "multiple definition of .[^']+'" "$log_file" | sort -u | tr '\n' ' ')
+            echo "::error title=MinGW32 link summary::undefined=[${undefined_symbols:-none}] missing=[${missing_libraries:-none}] duplicate=[${multiple_definitions:-none}]"
             linker_line=$(grep -n -m 1 -E 'collect2[.]exe|ld[.]exe:|undefined reference|multiple definition' "$log_file" | cut -d: -f1)
             linker_context=
             if [ -n "$linker_line" ]; then
