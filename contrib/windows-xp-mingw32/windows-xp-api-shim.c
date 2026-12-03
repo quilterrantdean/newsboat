@@ -384,8 +384,11 @@ BOOL WINAPI ProcessPrng(PBYTE data, SIZE_T length)
 
 PVOID shim_import_process_prng __asm__("__imp__ProcessPrng@8")
 	= (PVOID)&ProcessPrng;
-/* The DLL's .def is processed with --kill-at, so the undecorated spelling
- * appears as well depending on which binding the caller used. */
+/* Rust bundles an import-library object for bcryptprimitives inside the
+ * staticlib, and that object defines the pointer symbol with a single
+ * underscore prefix, so both spellings have to be provided. */
+PVOID shim_import_process_prng_bundled __asm__("_imp_ProcessPrng")
+	= (PVOID)&ProcessPrng;
 PVOID shim_import_process_prng_undecorated __asm__("__imp_ProcessPrng")
 	= (PVOID)&ProcessPrng;
 PVOID shim_import_init_once_execute_once_undecorated
