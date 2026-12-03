@@ -194,8 +194,6 @@ VOID WINAPI WakeByAddressAll(PVOID address)
 
 #define SHIM_INIT_ONCE_SLOTS 64
 
-typedef BOOL(WINAPI* shim_init_once_fn)(PVOID, PVOID, PVOID*);
-
 static struct {
 	PVOID key;
 	LONG state;
@@ -245,8 +243,8 @@ static LONG* init_once_state_for(PVOID init_once)
 	return NULL;
 }
 
-BOOL WINAPI InitOnceBeginInitialize(PVOID init_once, DWORD flags,
-	BOOL* pending, PVOID* context)
+BOOL WINAPI InitOnceBeginInitialize(LPINIT_ONCE init_once, DWORD flags,
+	PBOOL pending, LPVOID* context)
 {
 	(void)flags;
 
@@ -282,7 +280,8 @@ BOOL WINAPI InitOnceBeginInitialize(PVOID init_once, DWORD flags,
 	}
 }
 
-BOOL WINAPI InitOnceComplete(PVOID init_once, DWORD flags, PVOID context)
+BOOL WINAPI InitOnceComplete(LPINIT_ONCE init_once, DWORD flags,
+	LPVOID context)
 {
 	LONG* state = NULL;
 
@@ -299,8 +298,8 @@ BOOL WINAPI InitOnceComplete(PVOID init_once, DWORD flags, PVOID context)
 	return TRUE;
 }
 
-BOOL WINAPI InitOnceExecuteOnce(PVOID init_once, shim_init_once_fn init_function,
-	PVOID parameter, PVOID* context)
+BOOL WINAPI InitOnceExecuteOnce(PINIT_ONCE init_once,
+	PINIT_ONCE_FN init_function, PVOID parameter, LPVOID* context)
 {
 	BOOL pending = FALSE;
 	PVOID local_context = NULL;
@@ -346,7 +345,7 @@ LONG WINAPI BCryptGenRandom(PVOID algorithm, BYTE* buffer, ULONG length,
 
 /* ------------------------------------------------------ fiber local ------ */
 
-DWORD WINAPI FlsAlloc(PVOID callback)
+DWORD WINAPI FlsAlloc(PFLS_CALLBACK_FUNCTION callback)
 {
 	(void)callback;
 	return TlsAlloc();
@@ -385,16 +384,17 @@ VOID WINAPI GetSystemTimePreciseAsFileTime(LPFILETIME file_time)
 	GetSystemTimeAsFileTime(file_time);
 }
 
-VOID WINAPI SetThreadStackGuarantee(PULONG stack_size)
+BOOL WINAPI SetThreadStackGuarantee(PULONG stack_size)
 {
 	(void)stack_size;
+	return TRUE;
 }
 
 /* ------------------------------------------------------- symbolic links -- */
 
-typedef BOOL(WINAPI* create_symbolic_link_w_fn)(LPCWSTR, LPCWSTR, DWORD);
+typedef BOOLEAN(APIENTRY* create_symbolic_link_w_fn)(LPCWSTR, LPCWSTR, DWORD);
 
-BOOL WINAPI CreateSymbolicLinkW(LPCWSTR target, LPCWSTR link, DWORD flags)
+BOOLEAN APIENTRY CreateSymbolicLinkW(LPCWSTR link, LPCWSTR target, DWORD flags)
 {
 	static create_symbolic_link_w_fn real_function = NULL;
 	static LONG initialized = 0;
@@ -417,7 +417,7 @@ BOOL WINAPI CreateSymbolicLinkW(LPCWSTR target, LPCWSTR link, DWORD flags)
 		return FALSE;
 	}
 
-	return real_function(target, link, flags);
+	return real_function(link, target, flags);
 }
 
 /* ----------------------------------------------------------- locales ----- */
@@ -563,12 +563,6 @@ int WINAPI GetUserDefaultLocaleName(LPWSTR buffer, int buffer_size)
 
 /* ------------------------------------------------- file information ------- */
 
-/* File information classes, spelled out because <minwinbase.h> hides the
- * Vista enumeration when targeting XP. */
-#define SHIM_FILE_BASIC_INFO 0
-#define SHIM_FILE_STANDARD_INFO 1
-#define SHIM_FILE_END_OF_FILE_INFO 6
-
 typedef struct {
 	LARGE_INTEGER creation_time;
 	LARGE_INTEGER last_access_time;
@@ -606,8 +600,9 @@ static VOID fill_basic_info(HANDLE file, BY_HANDLE_FILE_INFORMATION* info,
 	(void)file;
 }
 
-BOOL WINAPI GetFileInformationByHandleEx(HANDLE file, DWORD information_class,
-	PVOID information, DWORD information_size)
+BOOL WINAPI GetFileInformationByHandleEx(HANDLE file,
+	FILE_INFO_BY_HANDLE_CLASS information_class, LPVOID information,
+	DWORD information_size)
 {
 	BY_HANDLE_FILE_INFORMATION info;
 
@@ -621,7 +616,7 @@ BOOL WINAPI GetFileInformationByHandleEx(HANDLE file, DWORD information_class,
 	}
 
 	switch (information_class) {
-	case SHIM_FILE_BASIC_INFO:
+	case FileBasicInfo:
 		if (information_size < sizeof(shim_file_basic_info)) {
 			SetLastError(ERROR_INVALID_PARAMETER);
 			return FALSE;
@@ -629,7 +624,7 @@ BOOL WINAPI GetFileInformationByHandleEx(HANDLE file, DWORD information_class,
 		fill_basic_info(file, &info, (shim_file_basic_info*)information);
 		return TRUE;
 
-	case SHIM_FILE_STANDARD_INFO: {
+	case FileStandardInfo: {
 		shim_file_standard_info* standard
 			= (shim_file_standard_info*)information;
 		if (information_size < sizeof(shim_file_standard_info)) {
@@ -652,8 +647,9 @@ BOOL WINAPI GetFileInformationByHandleEx(HANDLE file, DWORD information_class,
 	}
 }
 
-BOOL WINAPI SetFileInformationByHandle(HANDLE file, DWORD information_class,
-	PVOID information, DWORD information_size)
+BOOL WINAPI SetFileInformationByHandle(HANDLE file,
+	FILE_INFO_BY_HANDLE_CLASS information_class, LPVOID information,
+	DWORD information_size)
 {
 	if (file == NULL || information == NULL) {
 		SetLastError(ERROR_INVALID_PARAMETER);
@@ -661,7 +657,7 @@ BOOL WINAPI SetFileInformationByHandle(HANDLE file, DWORD information_class,
 	}
 
 	switch (information_class) {
-	case SHIM_FILE_END_OF_FILE_INFO: {
+	case FileEndOfFileInfo: {
 		const shim_file_end_of_file_info* size_info
 			= (const shim_file_end_of_file_info*)information;
 		LARGE_INTEGER zero;
@@ -689,7 +685,7 @@ BOOL WINAPI SetFileInformationByHandle(HANDLE file, DWORD information_class,
 		return SetFilePointerEx(file, original_position, NULL, FILE_BEGIN);
 	}
 
-	case SHIM_FILE_BASIC_INFO: {
+	case FileBasicInfo: {
 		const shim_file_basic_info* basic
 			= (const shim_file_basic_info*)information;
 		FILETIME creation;
