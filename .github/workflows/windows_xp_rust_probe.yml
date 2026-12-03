@@ -353,6 +353,10 @@ jobs:
               tail -n 40 "$log_file" | sed 's/^/- /'
             } >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=SQLite build diagnostics::$escaped"
+            done < <(tail -n 12 "$log_file")
           fi
 
       - name: Build libcurl with Schannel for Windows XP
@@ -402,6 +406,10 @@ jobs:
               tail -n 40 "$log_file" | sed 's/^/- /'
             } >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=libcurl build diagnostics::$escaped"
+            done < <(tail -n 12 "$log_file")
           fi
 
       - name: Build the x86 libxml2 and json-c dependencies
