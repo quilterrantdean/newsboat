@@ -381,7 +381,6 @@ jobs:
               --enable-static \
               --disable-shared \
               --with-schannel \
-              --without-ssl \
               --without-libssh2 \
               --without-nghttp2 \
               --without-brotli \
