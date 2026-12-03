@@ -436,7 +436,7 @@ jobs:
           make -j2 \
             NEWSBOAT_LIBS="$compat_dir/windows-xp-api-shim.o -lboat -lnewsboat -lfilter -lpthread -lrsspp -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll" \
             PODBOAT_LIBS="$compat_dir/windows-xp-api-shim.o -lboat -lnewsboat -lfilter -lpthread -lregex -lcurl -lsqlite3 -lxml2 -lz -ljson-c -lstfl -lncursesw -liconv -lintl -lws2_32 -luserenv -ladvapi32 -lcrypt32 -lsecur32 -liphlpapi -lntdll" \
-            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=newsboat-link.map" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
@@ -494,13 +494,6 @@ jobs:
           objdump -p newsboat.exe | grep -q 'MajorSubsystemVersion[[:space:]]*5'
           objdump -p newsboat.exe | grep -q 'MinorSubsystemVersion[[:space:]]*1'
 
-      - name: Trace the link references to post-XP symbols
-        run: |
-          if [ -f newsboat-link.map ]; then
-            references=$(grep -n -B 3 -A 3 -iE 'ProcessPrng' newsboat-link.map | tr -s ' \t' ' ' | tr '\n' '|' | cut -c1-1200)
-            echo "::warning title=Link map references::${references:-none}"
-          fi
-
       - name: Audit the Windows XP API surface of the application binaries
         run: |
           set +e
@@ -529,6 +522,37 @@ jobs:
               echo "Missing on Windows XP (symbols): $(printf '%s' "$bad_symbols" | tr '\n' ' ')" >> "$audit_file"
             fi
           done
+          runtime_dll_audit="$(cygpath -u "$RUNNER_TEMP")/xp-runtime-dll-audit.txt"
+          : > "$runtime_dll_audit"
+          for exe in newsboat.exe podboat.exe; do
+            objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p'
+          done | sort -u | while IFS= read -r dll; do
+            case "$dll" in
+              api-ms-win-*|ext-ms-*|kernelbase.dll) continue ;;
+            esac
+            dll_path="/mingw32/bin/$dll"
+            if [ ! -f "$dll_path" ]; then
+              continue
+            fi
+            dll_symbols=$(objdump -p "$dll_path" | sed -n 's/^.*[[:space:]]\([A-Za-z_][A-Za-z0-9_@]*\)$/\1/p' | sed 's/@[0-9]*$//' | sort -u)
+            dll_imports=$(objdump -p "$dll_path" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' | sort -u)
+            bad_dll_symbols=$(printf '%s\n' "$dll_symbols" | grep -E "$post_xp_symbols" | tr '\n' ' ' || true)
+            bad_dll_dependencies=$(printf '%s\n' "$dll_imports" | grep -iE "$post_xp_dlls" | tr '\n' ' ' || true)
+            if [ -n "$bad_dll_symbols$bad_dll_dependencies" ]; then
+              echo "$dll: ${bad_dll_symbols}${bad_dll_dependencies}" >> "$runtime_dll_audit"
+            fi
+          done
+          while IFS= read -r line; do
+            escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+            echo "::warning title=Windows XP runtime DLL audit::$escaped"
+          done < "$runtime_dll_audit"
+          if [ -s "$runtime_dll_audit" ]; then
+            {
+              echo '### Windows XP runtime DLL audit'
+              echo 'These bundled MinGW DLLs still import post-XP APIs and must be replaced with XP-compatible builds before shipping:'
+              sed 's/^/- /' "$runtime_dll_audit"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           cat "$audit_file"
           dll_list=$(sed -n 's/^Imported DLLs: //p' "$audit_file" | tr -s ' ' | tr ' ' ',' | sed 's/,$//')
           echo "::notice title=Windows XP import audit::system DLLs imported: ${dll_list:-none}"
