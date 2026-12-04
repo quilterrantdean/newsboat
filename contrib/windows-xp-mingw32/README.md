@@ -38,6 +38,9 @@ port.
 | `SetFileInformationByHandle` (`FileEndOfFileInfo`, `FileBasicInfo`) | `SetFilePointerEx`/`SetEndOfFile` and `SetFileTime` |
 | `GetLocaleInfoEx`, `GetUserDefaultLocaleName` | the LCID-based `GetLocaleInfoW`/`GetLocaleInfoW` equivalents |
 | `CreateSymbolicLinkW` | forwards to the system function when present, otherwise `ERROR_NOT_SUPPORTED` |
+| `if_nametoindex`, `if_indextoname` | XP has no interface-name table; the lookup reports "no such interface" and callers fall back to numeric scope ids |
+| `GetTickCount64`, `InitializeCriticalSectionEx`, `GetDynamicTimeZoneInformation` | the XP-era functions with the same semantics |
+| SRW locks and condition variables | critical sections and counting semaphores |
 
 Because some MinGW import libraries expose import pointers (`__imp__...`) in
 addition to direct thunk symbols, the shim publishes those pointers as well and

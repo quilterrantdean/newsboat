@@ -29,6 +29,7 @@
  */
 
 #include <windows.h>
+#include <errno.h>
 
 #ifndef LOCALE_NAME_USER_DEFAULT
 #define LOCALE_NAME_USER_DEFAULT NULL
@@ -521,6 +522,47 @@ PVOID shim_import_wake_condition_variable_undecorated
 PVOID shim_import_wake_condition_variable_bundled
 	__asm__("_imp_WakeConditionVariable")
 		= (PVOID)&WakeConditionVariable;
+
+/* ---------------------------------------------------------- iphlpapi ----- */
+
+/*
+ * if_nametoindex and if_indextoname arrived with Windows Vista.  libcurl
+ * resolves them through GetProcAddress and copes with a missing export, but
+ * Rust's standard library and parts of the mingw-w64 runtime reference them
+ * directly, and a direct import makes the whole executable unloadable on XP
+ * ("procedure entry point if_nametoindex could not be located in
+ * IPHLPAPI.DLL").  Windows XP has no interface-name table, so the shim reports
+ * "no such interface"; the only callers that matter (IPv6 zone identifiers)
+ * then fall back to the numeric scope id they already have.
+ */
+ULONG WINAPI if_nametoindex(const char* interface_name)
+{
+	(void)interface_name;
+	errno = ENXIO;
+	return 0;
+}
+
+char* WINAPI if_indextoname(ULONG index, char* interface_name)
+{
+	(void)index;
+	(void)interface_name;
+	errno = ENXIO;
+	return NULL;
+}
+
+PVOID shim_import_if_nametoindex __asm__("__imp__if_nametoindex@4")
+	= (PVOID)&if_nametoindex;
+PVOID shim_import_if_nametoindex_undecorated __asm__("__imp_if_nametoindex")
+	= (PVOID)&if_nametoindex;
+PVOID shim_import_if_nametoindex_bundled __asm__("_imp_if_nametoindex")
+	= (PVOID)&if_nametoindex;
+
+PVOID shim_import_if_indextoname __asm__("__imp__if_indextoname@8")
+	= (PVOID)&if_indextoname;
+PVOID shim_import_if_indextoname_undecorated __asm__("__imp_if_indextoname")
+	= (PVOID)&if_indextoname;
+PVOID shim_import_if_indextoname_bundled __asm__("_imp_if_indextoname")
+	= (PVOID)&if_indextoname;
 
 /* ------------------------------------------------------ one-time init ----- */
 

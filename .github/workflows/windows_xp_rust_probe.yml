@@ -659,7 +659,7 @@ jobs:
         run: |
           set +e
           audit_file="$(cygpath -u "$RUNNER_TEMP")/xp-import-audit.txt"
-          post_xp_symbols='^(WaitOnAddress|WakeByAddress(All|Single)|GetTickCount64|InitializeCriticalSectionEx|InitializeConditionVariable|SleepConditionVariable(CS|SRWLockExclusive|SRWLockShared)|Wake(All)?ConditionVariable|InitializeSRWLock|AcquireSRWLock(Exclusive|Shared)|ReleaseSRWLock(Exclusive|Shared)|TryAcquireSRWLock(Exclusive|Shared)|InitOnce(BeginInitialize|Complete|ExecuteOnce)|Fls(Alloc|Free|GetValue|SetValue)|SetThreadStackGuarantee|GetSystemTimePreciseAsFileTime|GetFileInformationByHandleEx|SetFileInformationByHandle|CreateSymbolicLink[AW]|CreateFile2|CreateWaitableTimerEx[AW]|GetThreadId|SetThreadErrorMode|GetThreadErrorMode|QueryUnbiasedInterruptTime|EnumDynamicTimeZoneInformation|GetDynamicTimeZoneInformation|GetLocaleInfoEx|GetNumberFormatEx|GetCurrencyFormatEx|CompareStringEx|LCMapStringEx|LocaleNameToLCID|LCIDToLocaleName|GetUserDefaultLocaleName|EnumSystemLocalesEx|BCrypt[A-Za-z]*|PathCch[A-Za-z]*|SetThreadDescription|GetCurrentPackageId)$'
+          post_xp_symbols='^(WaitOnAddress|WakeByAddress(All|Single)|GetTickCount64|InitializeCriticalSectionEx|InitializeConditionVariable|SleepConditionVariable(CS|SRWLockExclusive|SRWLockShared)|Wake(All)?ConditionVariable|InitializeSRWLock|AcquireSRWLock(Exclusive|Shared)|ReleaseSRWLock(Exclusive|Shared)|TryAcquireSRWLock(Exclusive|Shared)|InitOnce(BeginInitialize|Complete|ExecuteOnce)|Fls(Alloc|Free|GetValue|SetValue)|SetThreadStackGuarantee|GetSystemTimePreciseAsFileTime|GetFileInformationByHandleEx|SetFileInformationByHandle|CreateSymbolicLink[AW]|CreateFile2|CreateWaitableTimerEx[AW]|GetThreadId|SetThreadErrorMode|GetThreadErrorMode|QueryUnbiasedInterruptTime|EnumDynamicTimeZoneInformation|GetDynamicTimeZoneInformation|GetLocaleInfoEx|GetNumberFormatEx|GetCurrencyFormatEx|CompareStringEx|LCMapStringEx|LocaleNameToLCID|LCIDToLocaleName|GetUserDefaultLocaleName|EnumSystemLocalesEx|BCrypt[A-Za-z]*|PathCch[A-Za-z]*|SetThreadDescription|GetCurrentPackageId|if_nametoindex|if_indextoname|GetAdaptersAddresses|ConvertInterface[A-Za-z]*|GetIfEntry2|GetIpInterfaceEntry|SetIpInterfaceEntry|NotifyIpInterfaceChange|CancelMibChangeNotify2|GetBestInterfaceEx|GetIpForwardTable2|FreeMibTable|inet_pton|inet_ntop|GetAddrInfoEx[AW]?|SetAddrInfoEx[AW]?|ResolveIpNetEntry2|GetTcpTable2|GetUdpTable2|SetFileCompletionNotificationModes|GetFinalPathNameByHandle[AW]?|SetThreadIdealProcessorEx|GetActiveProcessorCount|GetSystemTimeAdjustmentPrecise|QueryThreadCycleTime)$'
           post_xp_dlls='^(api-ms-win-|ext-ms-|kernelbase\.dll|ucrtbase\.dll|msvcp[0-9]+\.dll|vcruntime[0-9]+\.dll|dwmapi\.dll|bcrypt\.dll|bcryptprimitives\.dll)'
           incompatible=0
           : > "$audit_file"
@@ -683,6 +683,19 @@ jobs:
               echo "Missing on Windows XP (symbols): $(printf '%s' "$bad_symbols" | tr '\n' ' ')" >> "$audit_file"
             fi
           done
+          # Full inventory of what the executables import.  The post-XP list
+          # above is a blacklist, and a blacklist only catches what somebody
+          # already thought of, so the inventory is printed for review and is
+          # what the checked-in allowlist is derived from.
+          echo "### Import inventory"
+          for exe in newsboat.exe podboat.exe; do
+            objdump -p "$exe" |
+              awk '/DLL Name:/{ dll = $3; next }
+                   dll != "" && match($0, /[A-Za-z_][A-Za-z0-9_@]*$/){
+                     print dll "!" substr($0, RSTART, RLENGTH)
+                   }' | sort -u | sed "s|^|$exe: |"
+          done
+
           runtime_dll_audit="$(cygpath -u "$RUNNER_TEMP")/xp-runtime-dll-audit.txt"
           dist_dir="$(cygpath -u "$GITHUB_WORKSPACE")/dist/newsboat-windows-xp-mingw32"
           : > "$runtime_dll_audit"
