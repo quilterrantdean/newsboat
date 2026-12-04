@@ -801,76 +801,6 @@ PVOID shim_import_get_final_path_name_by_handle_bundled
 	__asm__("_imp_GetFinalPathNameByHandleW")
 		= (PVOID)&GetFinalPathNameByHandleW;
 
-PVOID shim_import_compare_string_ordinal __asm__("__imp__CompareStringOrdinal@20")
-	= (PVOID)&CompareStringOrdinal;
-PVOID shim_import_compare_string_ordinal_undecorated
-	__asm__("__imp_CompareStringOrdinal")
-		= (PVOID)&CompareStringOrdinal;
-
-PVOID shim_import_get_system_default_locale_name
-	__asm__("__imp__GetSystemDefaultLocaleName@8")
-		= (PVOID)&GetSystemDefaultLocaleName;
-PVOID shim_import_get_system_default_locale_name_undecorated
-	__asm__("__imp_GetSystemDefaultLocaleName")
-		= (PVOID)&GetSystemDefaultLocaleName;
-
-PVOID shim_import_get_user_preferred_ui_languages
-	__asm__("__imp__GetUserPreferredUILanguages@16")
-		= (PVOID)&GetUserPreferredUILanguages;
-PVOID shim_import_get_user_preferred_ui_languages_undecorated
-	__asm__("__imp_GetUserPreferredUILanguages")
-		= (PVOID)&GetUserPreferredUILanguages;
-
-PVOID shim_import_initialize_proc_thread_attribute_list
-	__asm__("__imp__InitializeProcThreadAttributeList@16")
-		= (PVOID)&InitializeProcThreadAttributeList;
-PVOID shim_import_initialize_proc_thread_attribute_list_undecorated
-	__asm__("__imp_InitializeProcThreadAttributeList")
-		= (PVOID)&InitializeProcThreadAttributeList;
-
-PVOID shim_import_update_proc_thread_attribute
-	__asm__("__imp__UpdateProcThreadAttribute@28")
-		= (PVOID)&UpdateProcThreadAttribute;
-PVOID shim_import_update_proc_thread_attribute_undecorated
-	__asm__("__imp_UpdateProcThreadAttribute")
-		= (PVOID)&UpdateProcThreadAttribute;
-
-PVOID shim_import_delete_proc_thread_attribute_list
-	__asm__("__imp__DeleteProcThreadAttributeList@4")
-		= (PVOID)&DeleteProcThreadAttributeList;
-PVOID shim_import_delete_proc_thread_attribute_list_undecorated
-	__asm__("__imp_DeleteProcThreadAttributeList")
-		= (PVOID)&DeleteProcThreadAttributeList;
-
-PVOID shim_import_is_thread_a_fiber __asm__("__imp__IsThreadAFiber@0")
-	= (PVOID)&IsThreadAFiber;
-PVOID shim_import_is_thread_a_fiber_undecorated __asm__("__imp_IsThreadAFiber")
-	= (PVOID)&IsThreadAFiber;
-
-PVOID shim_import_get_process_group_affinity
-	__asm__("__imp__GetProcessGroupAffinity@12")
-		= (PVOID)&GetProcessGroupAffinity;
-PVOID shim_import_get_process_group_affinity_undecorated
-	__asm__("__imp_GetProcessGroupAffinity")
-		= (PVOID)&GetProcessGroupAffinity;
-
-PVOID shim_import_get_thread_group_affinity
-	__asm__("__imp__GetThreadGroupAffinity@8")
-		= (PVOID)&GetThreadGroupAffinity;
-PVOID shim_import_get_thread_group_affinity_undecorated
-	__asm__("__imp_GetThreadGroupAffinity")
-		= (PVOID)&GetThreadGroupAffinity;
-
-PVOID shim_import_get_host_name_w __asm__("__imp__GetHostNameW@8")
-	= (PVOID)&GetHostNameW;
-PVOID shim_import_get_host_name_w_undecorated __asm__("__imp_GetHostNameW")
-	= (PVOID)&GetHostNameW;
-
-PVOID shim_import_wcscpy_s __asm__("__imp__wcscpy_s") = (PVOID)&wcscpy_s;
-PVOID shim_import_wcsncpy_s __asm__("__imp__wcsncpy_s") = (PVOID)&wcsncpy_s;
-PVOID shim_import_mbstowcs_s __asm__("__imp__mbstowcs_s") = (PVOID)&mbstowcs_s;
-PVOID shim_import_wcstombs_s __asm__("__imp__wcstombs_s") = (PVOID)&wcstombs_s;
-PVOID shim_import_freopen_s __asm__("__imp__freopen_s") = (PVOID)&freopen_s;
 
 /* ------------------------------------------------- process / thread ------ */
 
@@ -1303,6 +1233,77 @@ int freopen_s(FILE** stream, const char* filename, const char* mode, FILE* old_s
 	}
 	return 0;
 }
+
+PVOID shim_import_compare_string_ordinal __asm__("__imp__CompareStringOrdinal@20")
+	= (PVOID)&CompareStringOrdinal;
+PVOID shim_import_compare_string_ordinal_undecorated
+	__asm__("__imp_CompareStringOrdinal")
+		= (PVOID)&CompareStringOrdinal;
+
+PVOID shim_import_get_system_default_locale_name
+	__asm__("__imp__GetSystemDefaultLocaleName@8")
+		= (PVOID)&GetSystemDefaultLocaleName;
+PVOID shim_import_get_system_default_locale_name_undecorated
+	__asm__("__imp_GetSystemDefaultLocaleName")
+		= (PVOID)&GetSystemDefaultLocaleName;
+
+PVOID shim_import_get_user_preferred_ui_languages
+	__asm__("__imp__GetUserPreferredUILanguages@16")
+		= (PVOID)&GetUserPreferredUILanguages;
+PVOID shim_import_get_user_preferred_ui_languages_undecorated
+	__asm__("__imp_GetUserPreferredUILanguages")
+		= (PVOID)&GetUserPreferredUILanguages;
+
+PVOID shim_import_initialize_proc_thread_attribute_list
+	__asm__("__imp__InitializeProcThreadAttributeList@16")
+		= (PVOID)&InitializeProcThreadAttributeList;
+PVOID shim_import_initialize_proc_thread_attribute_list_undecorated
+	__asm__("__imp_InitializeProcThreadAttributeList")
+		= (PVOID)&InitializeProcThreadAttributeList;
+
+PVOID shim_import_update_proc_thread_attribute
+	__asm__("__imp__UpdateProcThreadAttribute@28")
+		= (PVOID)&UpdateProcThreadAttribute;
+PVOID shim_import_update_proc_thread_attribute_undecorated
+	__asm__("__imp_UpdateProcThreadAttribute")
+		= (PVOID)&UpdateProcThreadAttribute;
+
+PVOID shim_import_delete_proc_thread_attribute_list
+	__asm__("__imp__DeleteProcThreadAttributeList@4")
+		= (PVOID)&DeleteProcThreadAttributeList;
+PVOID shim_import_delete_proc_thread_attribute_list_undecorated
+	__asm__("__imp_DeleteProcThreadAttributeList")
+		= (PVOID)&DeleteProcThreadAttributeList;
+
+PVOID shim_import_is_thread_a_fiber __asm__("__imp__IsThreadAFiber@0")
+	= (PVOID)&IsThreadAFiber;
+PVOID shim_import_is_thread_a_fiber_undecorated __asm__("__imp_IsThreadAFiber")
+	= (PVOID)&IsThreadAFiber;
+
+PVOID shim_import_get_process_group_affinity
+	__asm__("__imp__GetProcessGroupAffinity@12")
+		= (PVOID)&GetProcessGroupAffinity;
+PVOID shim_import_get_process_group_affinity_undecorated
+	__asm__("__imp_GetProcessGroupAffinity")
+		= (PVOID)&GetProcessGroupAffinity;
+
+PVOID shim_import_get_thread_group_affinity
+	__asm__("__imp__GetThreadGroupAffinity@8")
+		= (PVOID)&GetThreadGroupAffinity;
+PVOID shim_import_get_thread_group_affinity_undecorated
+	__asm__("__imp_GetThreadGroupAffinity")
+		= (PVOID)&GetThreadGroupAffinity;
+
+PVOID shim_import_get_host_name_w __asm__("__imp__GetHostNameW@8")
+	= (PVOID)&GetHostNameW;
+PVOID shim_import_get_host_name_w_undecorated __asm__("__imp_GetHostNameW")
+	= (PVOID)&GetHostNameW;
+
+PVOID shim_import_wcscpy_s __asm__("__imp__wcscpy_s") = (PVOID)&wcscpy_s;
+PVOID shim_import_wcsncpy_s __asm__("__imp__wcsncpy_s") = (PVOID)&wcsncpy_s;
+PVOID shim_import_mbstowcs_s __asm__("__imp__mbstowcs_s") = (PVOID)&mbstowcs_s;
+PVOID shim_import_wcstombs_s __asm__("__imp__wcstombs_s") = (PVOID)&wcstombs_s;
+PVOID shim_import_freopen_s __asm__("__imp__freopen_s") = (PVOID)&freopen_s;
 
 /* ------------------------------------------------------ one-time init ----- */
 
