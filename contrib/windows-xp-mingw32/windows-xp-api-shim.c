@@ -26,6 +26,10 @@
  *  - Condition variables are counting semaphores plus a waiter counter.
  *  - GetTickCount64, InitializeCriticalSectionEx and
  *    GetDynamicTimeZoneInformation fall back to their XP equivalents.
+ *  - if_nametoindex/if_indextoname report "no such interface", since XP has no
+ *    interface-name table.
+ *  - GetFinalPathNameByHandleW is rebuilt from
+ *    NtQueryInformationFile(FileNameInformation) plus QueryDosDeviceW.
  */
 
 #include <windows.h>
@@ -563,6 +567,227 @@ PVOID shim_import_if_indextoname_undecorated __asm__("__imp_if_indextoname")
 	= (PVOID)&if_indextoname;
 PVOID shim_import_if_indextoname_bundled __asm__("_imp_if_indextoname")
 	= (PVOID)&if_indextoname;
+
+/* -------------------------------------------------------- file paths ----- */
+
+/*
+ * GetFinalPathNameByHandleW arrived with Windows Vista; Rust's std uses it to
+ * implement fs::canonicalize().  XP can produce the same answer from
+ * NtQueryInformationFile(FileNameInformation), which yields the NT device path
+ * of a handle, plus QueryDosDeviceW to turn \Device\HarddiskVolumeN back into
+ * the drive letter it is mounted on.
+ */
+
+#define SHIM_FILE_NAME_INFORMATION_CLASS 9
+#define SHIM_STATUS_BUFFER_OVERFLOW ((NTSTATUS)0x80000005L)
+#define SHIM_STATUS_BUFFER_TOO_SMALL ((NTSTATUS)0xC0000023L)
+#define SHIM_STATUS_INFO_LENGTH_MISMATCH ((NTSTATUS)0xC0000004L)
+
+#define SHIM_VOLUME_NAME_GUID 0x00000001
+#define SHIM_VOLUME_NAME_NT 0x00000002
+#define SHIM_VOLUME_NAME_NONE 0x00000004
+
+typedef struct _shim_file_name_information {
+	ULONG FileNameLength;
+	WCHAR FileName[1];
+} shim_file_name_information;
+
+__declspec(dllimport) NTSTATUS NTAPI NtQueryInformationFile(HANDLE FileHandle,
+	PIO_STATUS_BLOCK IoStatusBlock,
+	PVOID FileInformation,
+	ULONG Length,
+	ULONG FileInformationClass);
+
+/* Points at the backslash that separates \Device\<name> from the rest of the
+ * path, or NULL when the name is not in device form. */
+static const WCHAR* shim_device_prefix_end(const WCHAR* nt_path)
+{
+	const WCHAR* cursor = nt_path;
+
+	if (nt_path == NULL || *cursor != L'\\') {
+		return NULL;
+	}
+	cursor++;
+	while (*cursor != L'\0' && *cursor != L'\\') {
+		cursor++; /* "Device" */
+	}
+	if (*cursor != L'\\') {
+		return NULL;
+	}
+	cursor++;
+	while (*cursor != L'\0' && *cursor != L'\\') {
+		cursor++; /* HarddiskVolume1, Mup, ... */
+	}
+	return cursor;
+}
+
+static BOOL shim_same_device(const WCHAR* left, int left_length,
+	const WCHAR* right, int right_length)
+{
+	if (left_length != right_length) {
+		return FALSE;
+	}
+	return CompareStringW(LOCALE_SYSTEM_DEFAULT, NORM_IGNORECASE, left, left_length,
+			   right, right_length) == CSTR_EQUAL;
+}
+
+/* Maps \Device\HarddiskVolumeN onto the first drive letter mounted from it. */
+static BOOL shim_drive_for_device(const WCHAR* device, int device_length,
+	WCHAR* drive)
+{
+	WCHAR letter[3];
+	WCHAR target[512];
+	WCHAR candidate;
+
+	for (candidate = L'A'; candidate <= L'Z'; candidate++) {
+		letter[0] = candidate;
+		letter[1] = L':';
+		letter[2] = L'\0';
+		if (QueryDosDeviceW(letter, target, 512) == 0) {
+			continue;
+		}
+		if (shim_same_device(target, lstrlenW(target), device, device_length)) {
+			*drive = candidate;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+DWORD WINAPI GetFinalPathNameByHandleW(HANDLE file, LPWSTR buffer, DWORD length,
+	DWORD flags)
+{
+	IO_STATUS_BLOCK status_block;
+	shim_file_name_information* information = NULL;
+	ULONG size = sizeof(ULONG) + 512 * sizeof(WCHAR);
+	NTSTATUS status = SHIM_STATUS_INFO_LENGTH_MISMATCH;
+	WCHAR prefix[8];
+	DWORD written = 0;
+	const WCHAR* path = NULL;
+	const WCHAR* device_end = NULL;
+	int attempt = 0;
+
+	if (buffer == NULL || length == 0) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return 0;
+	}
+
+	for (attempt = 0; attempt < 8; attempt++) {
+		information = (shim_file_name_information*)HeapAlloc(GetProcessHeap(), 0, size);
+		if (information == NULL) {
+			SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+			return 0;
+		}
+
+		ZeroMemory(&status_block, sizeof(status_block));
+		status = NtQueryInformationFile(file, &status_block, information, size,
+				SHIM_FILE_NAME_INFORMATION_CLASS);
+		if (NT_SUCCESS(status)) {
+			break;
+		}
+		if (status == SHIM_STATUS_BUFFER_OVERFLOW ||
+			status == SHIM_STATUS_BUFFER_TOO_SMALL ||
+			status == SHIM_STATUS_INFO_LENGTH_MISMATCH) {
+			ULONG needed = information->FileNameLength + sizeof(ULONG) +
+				sizeof(WCHAR);
+			HeapFree(GetProcessHeap(), 0, information);
+			information = NULL;
+			if (needed <= size) {
+				needed = size * 2;
+			}
+			if (needed > 0x20000) {
+				break;
+			}
+			size = needed;
+			continue;
+		}
+		break;
+	}
+
+	if (information == NULL || !NT_SUCCESS(status)) {
+		if (information != NULL) {
+			HeapFree(GetProcessHeap(), 0, information);
+		}
+		SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+		return 0;
+	}
+
+	/* The shim writes straight into a scratch copy so that the requested
+	 * volume-name style can be applied without touching the query buffer. */
+	{
+		static const WCHAR long_prefix[] = { L'\\', L'\\', L'?', L'\\', L'\0' };
+		WCHAR* scratch = (WCHAR*)HeapAlloc(GetProcessHeap(), 0,
+				(size_t)information->FileNameLength + 32 * sizeof(WCHAR));
+
+		if (scratch == NULL) {
+			HeapFree(GetProcessHeap(), 0, information);
+			SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+			return 0;
+		}
+
+		/* NtQueryInformationFile does not always NUL-terminate. */
+		CopyMemory(scratch, information->FileName, information->FileNameLength);
+		scratch[information->FileNameLength / sizeof(WCHAR)] = L'\0';
+		path = scratch;
+
+		device_end = shim_device_prefix_end(path);
+
+		if ((flags & SHIM_VOLUME_NAME_NONE) && device_end != NULL) {
+			path = device_end;
+		} else if ((flags & SHIM_VOLUME_NAME_NT) || device_end == NULL) {
+			/* NT form, or a name that is not a device path: leave it be. */
+		} else {
+			int device_length = (int)(device_end - path);
+			WCHAR drive = L'\0';
+
+			if (shim_drive_for_device(path, device_length, &drive)) {
+				prefix[0] = long_prefix[0];
+				prefix[1] = long_prefix[1];
+				prefix[2] = long_prefix[2];
+				prefix[3] = long_prefix[3];
+				prefix[4] = drive;
+				prefix[5] = L':';
+				prefix[6] = L'\0';
+				written = (DWORD)lstrlenW(prefix);
+				if (written + (DWORD)lstrlenW(device_end) + 1 <= length) {
+					lstrcpynW(buffer, prefix, (int)length);
+					lstrcpynW(buffer + written, device_end,
+						(int)(length - written));
+					written += (DWORD)lstrlenW(device_end);
+					HeapFree(GetProcessHeap(), 0, scratch);
+					HeapFree(GetProcessHeap(), 0, information);
+					return written;
+				}
+				written += (DWORD)lstrlenW(device_end) + 1;
+				HeapFree(GetProcessHeap(), 0, scratch);
+				HeapFree(GetProcessHeap(), 0, information);
+				return written;
+			}
+		}
+
+		written = (DWORD)lstrlenW(path);
+		if (written + 1 > length) {
+			HeapFree(GetProcessHeap(), 0, scratch);
+			HeapFree(GetProcessHeap(), 0, information);
+			return written + 1;
+		}
+		lstrcpynW(buffer, path, (int)length);
+		HeapFree(GetProcessHeap(), 0, scratch);
+	}
+
+	HeapFree(GetProcessHeap(), 0, information);
+	return written;
+}
+
+PVOID shim_import_get_final_path_name_by_handle
+	__asm__("__imp__GetFinalPathNameByHandleW@16")
+		= (PVOID)&GetFinalPathNameByHandleW;
+PVOID shim_import_get_final_path_name_by_handle_undecorated
+	__asm__("__imp_GetFinalPathNameByHandleW")
+		= (PVOID)&GetFinalPathNameByHandleW;
+PVOID shim_import_get_final_path_name_by_handle_bundled
+	__asm__("_imp_GetFinalPathNameByHandleW")
+		= (PVOID)&GetFinalPathNameByHandleW;
 
 /* ------------------------------------------------------ one-time init ----- */
 

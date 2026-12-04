@@ -683,19 +683,6 @@ jobs:
               echo "Missing on Windows XP (symbols): $(printf '%s' "$bad_symbols" | tr '\n' ' ')" >> "$audit_file"
             fi
           done
-          # Full inventory of what the executables import.  The post-XP list
-          # above is a blacklist, and a blacklist only catches what somebody
-          # already thought of, so the inventory is printed for review and is
-          # what the checked-in allowlist is derived from.
-          echo "### Import inventory"
-          for exe in newsboat.exe podboat.exe; do
-            objdump -p "$exe" |
-              awk '/DLL Name:/{ dll = $3; next }
-                   dll != "" && match($0, /[A-Za-z_][A-Za-z0-9_@]*$/){
-                     print dll "!" substr($0, RSTART, RLENGTH)
-                   }' | sort -u | sed "s|^|$exe: |"
-          done
-
           runtime_dll_audit="$(cygpath -u "$RUNNER_TEMP")/xp-runtime-dll-audit.txt"
           dist_dir="$(cygpath -u "$GITHUB_WORKSPACE")/dist/newsboat-windows-xp-mingw32"
           : > "$runtime_dll_audit"
@@ -746,6 +733,32 @@ jobs:
           if [ "$incompatible" -ne 0 ]; then
             exit 1
           fi
+
+      - name: Inventory the imported system DLL symbols
+        run: |
+          set +e
+          # A blacklist only catches the post-XP APIs somebody already thought
+          # of, so the full import inventory is published here: one annotation
+          # per system DLL with every symbol the executables pull from it.  This
+          # is what the checked-in allowlist is derived from and reviewed
+          # against whenever the toolchain changes.
+          inventory="$(cygpath -u "$RUNNER_TEMP")/xp-import-inventory.txt"
+          : > "$inventory"
+          for exe in newsboat.exe podboat.exe; do
+            objdump -p "$exe" |
+              awk '/DLL Name:/{ dll = $3; next }
+                   dll != "" && match($0, /[A-Za-z_][A-Za-z0-9_@]*$/){
+                     print dll "!" substr($0, RSTART, RLENGTH)
+                   }' | sort -u | sed "s|^|$exe: |" >> "$inventory"
+          done
+
+          cut -d' ' -f2- "$inventory" | cut -d'!' -f1 | sort -u | while IFS= read -r dll; do
+            [ -n "$dll" ] || continue
+            symbols=$(grep -F "!$dll!" "$inventory" | sed 's/.*!//' | sort -u | tr '\n' ',')
+            message=$(printf '%s: %s' "$dll" "${symbols%,}")
+            escaped=$(printf '%s' "$message" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g' | cut -c1-4000)
+            echo "::notice title=Imported symbols::$escaped"
+          done
 
       - name: Preserve the experimental Windows build
         if: success()
