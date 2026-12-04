@@ -1049,9 +1049,6 @@ BOOL WINAPI GetUserPreferredUILanguages(DWORD flags, PULONG count, PWSTR buffer,
 
 /* ------------------------------------------------------------ winsock ---- */
 
-int __stdcall gethostname(char* name, int length);
-void __stdcall WSASetLastError(int error);
-
 /* GetHostNameW only exists from Windows 8 on; the ANSI entry point is as old
  * as Winsock itself. */
 int WINAPI GetHostNameW(PWSTR name, int length)
@@ -1092,7 +1089,8 @@ typedef struct _shim_crt_file FILE;
 
 FILE* __cdecl freopen(const char* filename, const char* mode, FILE* stream);
 
-int wcscpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source)
+int shim_wcscpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source) __asm__("_wcscpy_s");
+int shim_wcscpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source)
 {
 	size_t length = 0;
 
@@ -1118,7 +1116,9 @@ int wcscpy_s(wchar_t* destination, size_t destination_size, const wchar_t* sourc
 	return 0;
 }
 
-int wcsncpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source,
+int shim_wcsncpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source,
+	size_t count) __asm__("_wcsncpy_s");
+int shim_wcsncpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source,
 	size_t count)
 {
 	size_t length = 0;
@@ -1151,7 +1151,9 @@ int wcsncpy_s(wchar_t* destination, size_t destination_size, const wchar_t* sour
 	return 0;
 }
 
-int mbstowcs_s(size_t* converted, wchar_t* destination, size_t destination_size,
+int shim_mbstowcs_s(size_t* converted, wchar_t* destination, size_t destination_size,
+	const char* source, size_t count) __asm__("_mbstowcs_s");
+int shim_mbstowcs_s(size_t* converted, wchar_t* destination, size_t destination_size,
 	const char* source, size_t count)
 {
 	int result = 0;
@@ -1186,7 +1188,9 @@ int mbstowcs_s(size_t* converted, wchar_t* destination, size_t destination_size,
 	return 0;
 }
 
-int wcstombs_s(size_t* converted, char* destination, size_t destination_size,
+int shim_wcstombs_s(size_t* converted, char* destination, size_t destination_size,
+	const wchar_t* source, size_t count) __asm__("_wcstombs_s");
+int shim_wcstombs_s(size_t* converted, char* destination, size_t destination_size,
 	const wchar_t* source, size_t count)
 {
 	int result = 0;
@@ -1221,7 +1225,10 @@ int wcstombs_s(size_t* converted, char* destination, size_t destination_size,
 	return 0;
 }
 
-int freopen_s(FILE** stream, const char* filename, const char* mode, FILE* old_stream)
+int shim_freopen_s(FILE** stream, const char* filename, const char* mode,
+	FILE* old_stream) __asm__("_freopen_s");
+int shim_freopen_s(FILE** stream, const char* filename, const char* mode,
+	FILE* old_stream)
 {
 	FILE* result = freopen(filename, mode, old_stream);
 
@@ -1299,11 +1306,11 @@ PVOID shim_import_get_host_name_w __asm__("__imp__GetHostNameW@8")
 PVOID shim_import_get_host_name_w_undecorated __asm__("__imp_GetHostNameW")
 	= (PVOID)&GetHostNameW;
 
-PVOID shim_import_wcscpy_s __asm__("__imp__wcscpy_s") = (PVOID)&wcscpy_s;
-PVOID shim_import_wcsncpy_s __asm__("__imp__wcsncpy_s") = (PVOID)&wcsncpy_s;
-PVOID shim_import_mbstowcs_s __asm__("__imp__mbstowcs_s") = (PVOID)&mbstowcs_s;
-PVOID shim_import_wcstombs_s __asm__("__imp__wcstombs_s") = (PVOID)&wcstombs_s;
-PVOID shim_import_freopen_s __asm__("__imp__freopen_s") = (PVOID)&freopen_s;
+PVOID shim_import_wcscpy_s __asm__("__imp__wcscpy_s") = (PVOID)&shim_wcscpy_s;
+PVOID shim_import_wcsncpy_s __asm__("__imp__wcsncpy_s") = (PVOID)&shim_wcsncpy_s;
+PVOID shim_import_mbstowcs_s __asm__("__imp__mbstowcs_s") = (PVOID)&shim_mbstowcs_s;
+PVOID shim_import_wcstombs_s __asm__("__imp__wcstombs_s") = (PVOID)&shim_wcstombs_s;
+PVOID shim_import_freopen_s __asm__("__imp__freopen_s") = (PVOID)&shim_freopen_s;
 
 /* ------------------------------------------------------ one-time init ----- */
 
