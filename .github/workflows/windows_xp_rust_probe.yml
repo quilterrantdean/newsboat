@@ -752,12 +752,25 @@ jobs:
                    }' | sort -u | sed "s|^|$exe: |" >> "$inventory"
           done
 
-          cut -d' ' -f2- "$inventory" | cut -d'!' -f1 | sort -u | while IFS= read -r dll; do
-            [ -n "$dll" ] || continue
-            symbols=$(grep -F "!$dll!" "$inventory" | sed 's/.*!//' | sort -u | tr '\n' ',')
-            message=$(printf '%s: %s' "$dll" "${symbols%,}")
-            escaped=$(printf '%s' "$message" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g' | cut -c1-4000)
-            echo "::notice title=Imported symbols::$escaped"
+          # Symbols are published in chunks of 80, one annotation per chunk,
+          # for the DLLs where post-XP imports are plausible.
+          for dll in KERNEL32.dll msvcrt.dll NTDLL.dll WS2_32.dll USERENV.dll ADVAPI32.dll; do
+            list=$(grep -F " $dll!" "$inventory" | sed 's/.*!//' | sort -u)
+            [ -n "$list" ] || continue
+            printf '%s\n' "$list" |
+              awk -v dll="$dll" '{ symbol[NR] = $0 }
+                END {
+                  chunk = 80;
+                  for (start = 1; start <= NR; start += chunk) {
+                    joined = "";
+                    finish = start + chunk - 1;
+                    if (finish > NR) finish = NR;
+                    for (i = start; i <= finish; i++) {
+                      joined = joined (joined == "" ? "" : ",") symbol[i];
+                    }
+                    printf "::notice title=Imported symbols %s %d-%d::%s\n", dll, start, finish, joined;
+                  }
+                }'
           done
 
       - name: Preserve the experimental Windows build
