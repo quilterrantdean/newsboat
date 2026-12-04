@@ -592,8 +592,19 @@ typedef struct _shim_file_name_information {
 	WCHAR FileName[1];
 } shim_file_name_information;
 
+/* <winternl.h> is what usually provides IO_STATUS_BLOCK; the shim only needs
+ * the two-field layout, so it defines its own copy instead of pulling in a
+ * header that clashes with the rest of <windows.h>. */
+typedef struct _shim_io_status_block {
+	union {
+		NTSTATUS Status;
+		PVOID Pointer;
+	};
+	ULONG_PTR Information;
+} shim_io_status_block;
+
 __declspec(dllimport) NTSTATUS NTAPI NtQueryInformationFile(HANDLE FileHandle,
-	PIO_STATUS_BLOCK IoStatusBlock,
+	shim_io_status_block* IoStatusBlock,
 	PVOID FileInformation,
 	ULONG Length,
 	ULONG FileInformationClass);
@@ -657,7 +668,7 @@ static BOOL shim_drive_for_device(const WCHAR* device, int device_length,
 DWORD WINAPI GetFinalPathNameByHandleW(HANDLE file, LPWSTR buffer, DWORD length,
 	DWORD flags)
 {
-	IO_STATUS_BLOCK status_block;
+	shim_io_status_block status_block;
 	shim_file_name_information* information = NULL;
 	ULONG size = sizeof(ULONG) + 512 * sizeof(WCHAR);
 	NTSTATUS status = SHIM_STATUS_INFO_LENGTH_MISMATCH;
