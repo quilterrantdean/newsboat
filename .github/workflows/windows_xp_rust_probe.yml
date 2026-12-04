@@ -591,6 +591,61 @@ jobs:
           fi
           exit "$status"
 
+      - name: Check the import inventory against the XP allowlist
+        run: |
+          set +e
+          inventory="$(cygpath -u "$RUNNER_TEMP")/xp-import-inventory.txt"
+          allowlist="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/xp-imports.allowlist.txt"
+          : > "$inventory"
+          for exe in newsboat.exe podboat.exe; do
+            objdump -p "$exe" |
+              awk '/DLL Name:/{ dll = tolower($3); next }
+                   dll != "" && match($0, /[A-Za-z_][A-Za-z0-9_@]*$/){
+                     symbol = substr($0, RSTART, RLENGTH);
+                     # objdump pads the thunk table with bare addresses that
+                     # look like hex-only "symbols"; they are not imports.
+                     if (symbol ~ /^[0-9a-fA-F]+$/) next;
+                     if (symbol !~ /^[A-Za-z_][A-Za-z0-9_@]*$/) next;
+                     print dll "!" symbol
+                   }' >> "$inventory"
+          done
+          sort -u -o "$inventory" "$inventory"
+
+          # A blacklist of post-XP APIs only catches the ones somebody already
+          # thought of -- if_nametoindex slipped through exactly that way.  The
+          # allowlist records every symbol the executables are known to import
+          # from a Windows DLL, so any new import (new toolchain, new crate,
+          # new dependency) fails the build until it is reviewed.
+          if [ ! -f "$allowlist" ]; then
+            echo "::warning title=XP import allowlist::contrib/windows-xp-mingw32/xp-imports.allowlist.txt is missing, skipping the check"
+          else
+            unknown=$(comm -23 "$inventory" <(sort -u "$allowlist"))
+            if [ -n "$unknown" ]; then
+              count=$(printf '%s\n' "$unknown" | wc -l)
+              echo "::error title=XP import allowlist::$count newly imported symbols are not in contrib/windows-xp-mingw32/xp-imports.allowlist.txt"
+              printf '%s\n' "$unknown" | head -n 60 | sed 's/^/  + /'
+              echo "If they are all Windows XP APIs, add them to the allowlist; otherwise shim them in the compatibility layer."
+              exit 1
+            fi
+            echo "Import inventory matches the allowlist ($(wc -l < "$inventory") symbols)."
+          fi
+
+          # Publish the inventory in annotation-sized chunks so it can be
+          # reviewed (and used to regenerate the allowlist) without artifacts.
+          awk '{ entry[NR] = $0 }
+            END {
+              chunk = 60;
+              for (start = 1; start <= NR; start += chunk) {
+                joined = "";
+                finish = start + chunk - 1;
+                if (finish > NR) finish = NR;
+                for (i = start; i <= finish; i++) {
+                  joined = joined (joined == "" ? "" : " ") entry[i];
+                }
+                printf "::notice title=XP import inventory %d-%d::%s\\n", start, finish, joined;
+              }
+            }' "$inventory"
+
       - name: Verify the application executable is x86 PE with the XP subsystem
         run: |
           objdump -f newsboat.exe
@@ -733,61 +788,6 @@ jobs:
           if [ "$incompatible" -ne 0 ]; then
             exit 1
           fi
-
-      - name: Check the import inventory against the XP allowlist
-        run: |
-          set +e
-          inventory="$(cygpath -u "$RUNNER_TEMP")/xp-import-inventory.txt"
-          allowlist="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/xp-imports.allowlist.txt"
-          : > "$inventory"
-          for exe in newsboat.exe podboat.exe; do
-            objdump -p "$exe" |
-              awk '/DLL Name:/{ dll = tolower($3); next }
-                   dll != "" && match($0, /[A-Za-z_][A-Za-z0-9_@]*$/){
-                     symbol = substr($0, RSTART, RLENGTH);
-                     # objdump pads the thunk table with bare addresses that
-                     # look like hex-only "symbols"; they are not imports.
-                     if (symbol ~ /^[0-9a-fA-F]+$/) next;
-                     if (symbol !~ /^[A-Za-z_][A-Za-z0-9_@]*$/) next;
-                     print dll "!" symbol
-                   }' >> "$inventory"
-          done
-          sort -u -o "$inventory" "$inventory"
-
-          # A blacklist of post-XP APIs only catches the ones somebody already
-          # thought of -- if_nametoindex slipped through exactly that way.  The
-          # allowlist records every symbol the executables are known to import
-          # from a Windows DLL, so any new import (new toolchain, new crate,
-          # new dependency) fails the build until it is reviewed.
-          if [ ! -f "$allowlist" ]; then
-            echo "::warning title=XP import allowlist::contrib/windows-xp-mingw32/xp-imports.allowlist.txt is missing, skipping the check"
-          else
-            unknown=$(comm -23 "$inventory" <(sort -u "$allowlist"))
-            if [ -n "$unknown" ]; then
-              count=$(printf '%s\n' "$unknown" | wc -l)
-              echo "::error title=XP import allowlist::$count newly imported symbols are not in contrib/windows-xp-mingw32/xp-imports.allowlist.txt"
-              printf '%s\n' "$unknown" | head -n 60 | sed 's/^/  + /'
-              echo "If they are all Windows XP APIs, add them to the allowlist; otherwise shim them in the compatibility layer."
-              exit 1
-            fi
-            echo "Import inventory matches the allowlist ($(wc -l < "$inventory") symbols)."
-          fi
-
-          # Publish the inventory in annotation-sized chunks so it can be
-          # reviewed (and used to regenerate the allowlist) without artifacts.
-          awk '{ entry[NR] = $0 }
-            END {
-              chunk = 80;
-              for (start = 1; start <= NR; start += chunk) {
-                joined = "";
-                finish = start + chunk - 1;
-                if (finish > NR) finish = NR;
-                for (i = start; i <= finish; i++) {
-                  joined = joined (joined == "" ? "" : " ") entry[i];
-                }
-                printf "::notice title=XP import inventory %d-%d::%s\\n", start, finish, joined;
-              }
-            }' "$inventory"
 
       - name: Preserve the experimental Windows build
         if: success()
