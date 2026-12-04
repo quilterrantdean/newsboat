@@ -34,6 +34,7 @@
 
 #include <windows.h>
 #include <errno.h>
+#include <stddef.h>
 
 #ifndef LOCALE_NAME_USER_DEFAULT
 #define LOCALE_NAME_USER_DEFAULT NULL
@@ -799,6 +800,509 @@ PVOID shim_import_get_final_path_name_by_handle_undecorated
 PVOID shim_import_get_final_path_name_by_handle_bundled
 	__asm__("_imp_GetFinalPathNameByHandleW")
 		= (PVOID)&GetFinalPathNameByHandleW;
+
+PVOID shim_import_compare_string_ordinal __asm__("__imp__CompareStringOrdinal@20")
+	= (PVOID)&CompareStringOrdinal;
+PVOID shim_import_compare_string_ordinal_undecorated
+	__asm__("__imp_CompareStringOrdinal")
+		= (PVOID)&CompareStringOrdinal;
+
+PVOID shim_import_get_system_default_locale_name
+	__asm__("__imp__GetSystemDefaultLocaleName@8")
+		= (PVOID)&GetSystemDefaultLocaleName;
+PVOID shim_import_get_system_default_locale_name_undecorated
+	__asm__("__imp_GetSystemDefaultLocaleName")
+		= (PVOID)&GetSystemDefaultLocaleName;
+
+PVOID shim_import_get_user_preferred_ui_languages
+	__asm__("__imp__GetUserPreferredUILanguages@16")
+		= (PVOID)&GetUserPreferredUILanguages;
+PVOID shim_import_get_user_preferred_ui_languages_undecorated
+	__asm__("__imp_GetUserPreferredUILanguages")
+		= (PVOID)&GetUserPreferredUILanguages;
+
+PVOID shim_import_initialize_proc_thread_attribute_list
+	__asm__("__imp__InitializeProcThreadAttributeList@16")
+		= (PVOID)&InitializeProcThreadAttributeList;
+PVOID shim_import_initialize_proc_thread_attribute_list_undecorated
+	__asm__("__imp_InitializeProcThreadAttributeList")
+		= (PVOID)&InitializeProcThreadAttributeList;
+
+PVOID shim_import_update_proc_thread_attribute
+	__asm__("__imp__UpdateProcThreadAttribute@28")
+		= (PVOID)&UpdateProcThreadAttribute;
+PVOID shim_import_update_proc_thread_attribute_undecorated
+	__asm__("__imp_UpdateProcThreadAttribute")
+		= (PVOID)&UpdateProcThreadAttribute;
+
+PVOID shim_import_delete_proc_thread_attribute_list
+	__asm__("__imp__DeleteProcThreadAttributeList@4")
+		= (PVOID)&DeleteProcThreadAttributeList;
+PVOID shim_import_delete_proc_thread_attribute_list_undecorated
+	__asm__("__imp_DeleteProcThreadAttributeList")
+		= (PVOID)&DeleteProcThreadAttributeList;
+
+PVOID shim_import_is_thread_a_fiber __asm__("__imp__IsThreadAFiber@0")
+	= (PVOID)&IsThreadAFiber;
+PVOID shim_import_is_thread_a_fiber_undecorated __asm__("__imp_IsThreadAFiber")
+	= (PVOID)&IsThreadAFiber;
+
+PVOID shim_import_get_process_group_affinity
+	__asm__("__imp__GetProcessGroupAffinity@12")
+		= (PVOID)&GetProcessGroupAffinity;
+PVOID shim_import_get_process_group_affinity_undecorated
+	__asm__("__imp_GetProcessGroupAffinity")
+		= (PVOID)&GetProcessGroupAffinity;
+
+PVOID shim_import_get_thread_group_affinity
+	__asm__("__imp__GetThreadGroupAffinity@8")
+		= (PVOID)&GetThreadGroupAffinity;
+PVOID shim_import_get_thread_group_affinity_undecorated
+	__asm__("__imp_GetThreadGroupAffinity")
+		= (PVOID)&GetThreadGroupAffinity;
+
+PVOID shim_import_get_host_name_w __asm__("__imp__GetHostNameW@8")
+	= (PVOID)&GetHostNameW;
+PVOID shim_import_get_host_name_w_undecorated __asm__("__imp_GetHostNameW")
+	= (PVOID)&GetHostNameW;
+
+PVOID shim_import_wcscpy_s __asm__("__imp__wcscpy_s") = (PVOID)&wcscpy_s;
+PVOID shim_import_wcsncpy_s __asm__("__imp__wcsncpy_s") = (PVOID)&wcsncpy_s;
+PVOID shim_import_mbstowcs_s __asm__("__imp__mbstowcs_s") = (PVOID)&mbstowcs_s;
+PVOID shim_import_wcstombs_s __asm__("__imp__wcstombs_s") = (PVOID)&wcstombs_s;
+PVOID shim_import_freopen_s __asm__("__imp__freopen_s") = (PVOID)&freopen_s;
+
+/* ------------------------------------------------- process / thread ------ */
+
+/*
+ * The Vista-era process and threading helpers below are all referenced by
+ * Rust's standard library.  XP has a single processor group and no
+ * PROC_THREAD_ATTRIBUTE support, so the shims describe that world instead of
+ * pretending to implement the newer features.
+ */
+
+#define SHIM_ERROR_INSUFFICIENT_BUFFER 122
+
+typedef struct _shim_group_affinity {
+	KAFFINITY Mask;
+	WORD Group;
+	WORD Reserved[3];
+} shim_group_affinity;
+
+BOOL WINAPI InitializeProcThreadAttributeList(PVOID list, DWORD count, DWORD flags,
+	PSIZE_T size)
+{
+	SIZE_T required = (SIZE_T)count * 32 + 32;
+
+	(void)flags;
+
+	if (size == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	if (list == NULL) {
+		*size = required;
+		SetLastError(SHIM_ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
+	if (*size < required) {
+		SetLastError(SHIM_ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
+
+	ZeroMemory(list, required);
+	return TRUE;
+}
+
+BOOL WINAPI UpdateProcThreadAttribute(PVOID list, DWORD flags, DWORD_PTR attribute,
+	PVOID value, SIZE_T size, PVOID previous, PSIZE_T returned_size)
+{
+	(void)list;
+	(void)flags;
+	(void)attribute;
+	(void)value;
+
+	/* XP's CreateProcess cannot honour any of the attributes, so the values
+	 * are accepted and dropped.  Callers that truly need them (Rust's
+	 * handle-list inheriting, for instance) get the plain XP behaviour. */
+	if (previous != NULL && size > 0) {
+		ZeroMemory(previous, size);
+	}
+	if (returned_size != NULL) {
+		*returned_size = 0;
+	}
+	return TRUE;
+}
+
+BOOL WINAPI DeleteProcThreadAttributeList(PVOID list)
+{
+	(void)list;
+	return TRUE;
+}
+
+BOOL WINAPI IsThreadAFiber(VOID)
+{
+	/* A normal thread starts with the 0x1E00 marker as its fiber data. */
+	return GetCurrentFiber() != (PVOID)0x1E00;
+}
+
+BOOL WINAPI GetProcessGroupAffinity(HANDLE process, PUSHORT group_count,
+	PUSHORT group_array)
+{
+	(void)process;
+
+	if (group_count == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	if (group_array == NULL || *group_count < 1) {
+		*group_count = 1;
+		SetLastError(SHIM_ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
+
+	group_array[0] = 0;
+	*group_count = 1;
+	return TRUE;
+}
+
+BOOL WINAPI GetThreadGroupAffinity(HANDLE thread, shim_group_affinity* affinity)
+{
+	DWORD_PTR process_mask = 0;
+	DWORD_PTR system_mask = 0;
+
+	(void)thread;
+
+	if (affinity == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	if (!GetProcessAffinityMask(GetCurrentProcess(), &process_mask, &system_mask)) {
+		return FALSE;
+	}
+
+	affinity->Mask = (KAFFINITY)process_mask;
+	affinity->Group = 0;
+	ZeroMemory(affinity->Reserved, sizeof(affinity->Reserved));
+	return TRUE;
+}
+
+/* --------------------------------------------------------- ordinals ------ */
+
+int WINAPI CompareStringOrdinal(LPCWSTR left, int left_length, LPCWSTR right,
+	int right_length, BOOL ignore_case)
+{
+	int index = 0;
+
+	if (left == NULL || right == NULL) {
+		return 0;
+	}
+	if (left_length < 0) {
+		left_length = lstrlenW(left);
+	}
+	if (right_length < 0) {
+		right_length = lstrlenW(right);
+	}
+
+	while (index < left_length && index < right_length) {
+		WCHAR a = left[index];
+		WCHAR b = right[index];
+
+		if (ignore_case) {
+			WCHAR single[2];
+			single[1] = L'\0';
+			single[0] = a;
+			CharUpperBuffW(single, 1);
+			a = single[0];
+			single[0] = b;
+			CharUpperBuffW(single, 1);
+			b = single[0];
+		}
+		if (a < b) {
+			return CSTR_LESS_THAN;
+		}
+		if (a > b) {
+			return CSTR_GREATER_THAN;
+		}
+		index++;
+	}
+
+	if (left_length == right_length) {
+		return CSTR_EQUAL;
+	}
+	return left_length < right_length ? CSTR_LESS_THAN : CSTR_GREATER_THAN;
+}
+
+/* ----------------------------------------------------------- locales ----- */
+
+/* Builds a BCP-47 style name ("en-US") that XP has no single call for. */
+static int shim_locale_name_from_lcid(LCID lcid, LPWSTR buffer, int length)
+{
+	WCHAR language[16];
+	WCHAR country[16];
+	int language_length = 0;
+	int country_length = 0;
+	int needed = 0;
+
+	language[0] = L'\0';
+	country[0] = L'\0';
+
+	if (GetLocaleInfoW(lcid, LOCALE_SISO639LANGNAME, language, 16) > 0) {
+		language_length = lstrlenW(language);
+	}
+	if (GetLocaleInfoW(lcid, LOCALE_SISO3166CTRYNAME, country, 16) > 0) {
+		country_length = lstrlenW(country);
+	}
+	if (language_length == 0) {
+		return 0;
+	}
+
+	needed = language_length + (country_length > 0 ? country_length + 2 : 1);
+	if (buffer == NULL || length < needed) {
+		return -needed;
+	}
+
+	lstrcpynW(buffer, language, length);
+	if (country_length > 0) {
+		buffer[language_length] = L'-';
+		lstrcpynW(buffer + language_length + 1, country,
+			length - language_length - 1);
+	}
+	return needed;
+}
+
+int WINAPI GetSystemDefaultLocaleName(LPWSTR buffer, int length)
+{
+	int result = shim_locale_name_from_lcid(GetSystemDefaultLCID(), buffer, length);
+
+	if (result < 0) {
+		SetLastError(SHIM_ERROR_INSUFFICIENT_BUFFER);
+		return 0;
+	}
+	return result;
+}
+
+BOOL WINAPI GetUserPreferredUILanguages(DWORD flags, PULONG count, PWSTR buffer,
+	PULONG size)
+{
+	WCHAR name[96];
+	int length = 0;
+	ULONG needed = 0;
+
+	(void)flags;
+
+	if (count == NULL || size == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	length = shim_locale_name_from_lcid(GetUserDefaultLCID(), name, 96);
+	if (length <= 0) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+
+	/* The list is a double-NUL terminated sequence of names. */
+	needed = (ULONG)length + 1;
+	if (buffer == NULL || *size < needed) {
+		*size = needed;
+		SetLastError(SHIM_ERROR_INSUFFICIENT_BUFFER);
+		return FALSE;
+	}
+
+	CopyMemory(buffer, name, (size_t)length * sizeof(WCHAR));
+	buffer[length] = L'\0';
+	*count = 1;
+	*size = needed;
+	return TRUE;
+}
+
+/* ------------------------------------------------------------ winsock ---- */
+
+int __stdcall gethostname(char* name, int length);
+void __stdcall WSASetLastError(int error);
+
+/* GetHostNameW only exists from Windows 8 on; the ANSI entry point is as old
+ * as Winsock itself. */
+int WINAPI GetHostNameW(PWSTR name, int length)
+{
+	char host[256];
+	int converted = 0;
+
+	if (name == NULL || length <= 0) {
+		WSASetLastError(10022); /* WSAEINVAL */
+		return -1;
+	}
+	if (gethostname(host, (int)sizeof(host)) != 0) {
+		return -1;
+	}
+	host[sizeof(host) - 1] = '\0';
+
+	converted = MultiByteToWideChar(CP_ACP, 0, host, -1, name, length);
+	if (converted == 0) {
+		WSASetLastError(10022);
+		return -1;
+	}
+	return 0;
+}
+
+/* -------------------------------------------------- msvcrt "secure" CRT -- */
+
+/*
+ * The "secure" CRT entry points (strcpy_s and friends) only appeared with
+ * msvcrt 8.0, which Windows XP does not ship; libstdc++ and Rust reference a
+ * handful of them.  These implementations follow the documented behaviour for
+ * the arguments they are given and never call the invalid-parameter handler.
+ */
+
+/* <stdio.h> is deliberately not included: it declares freopen_s as dllimport,
+ * which makes it impossible to define the function here, and the shim only
+ * needs an opaque FILE to pass through to freopen. */
+typedef struct _shim_crt_file FILE;
+
+FILE* __cdecl freopen(const char* filename, const char* mode, FILE* stream);
+
+int wcscpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source)
+{
+	size_t length = 0;
+
+	if (destination == NULL || destination_size == 0) {
+		errno = EINVAL;
+		return EINVAL;
+	}
+	destination[0] = L'\0';
+	if (source == NULL) {
+		errno = EINVAL;
+		return EINVAL;
+	}
+
+	while (source[length] != L'\0') {
+		length++;
+	}
+	if (length + 1 > destination_size) {
+		errno = ERANGE;
+		return ERANGE;
+	}
+
+	CopyMemory(destination, source, (length + 1) * sizeof(wchar_t));
+	return 0;
+}
+
+int wcsncpy_s(wchar_t* destination, size_t destination_size, const wchar_t* source,
+	size_t count)
+{
+	size_t length = 0;
+	size_t copied = 0;
+
+	if (destination == NULL || destination_size == 0) {
+		errno = EINVAL;
+		return EINVAL;
+	}
+	destination[0] = L'\0';
+	if (source == NULL) {
+		errno = EINVAL;
+		return EINVAL;
+	}
+	if (count == 0) {
+		return 0;
+	}
+
+	while (source[length] != L'\0' && length < count) {
+		length++;
+	}
+	copied = length < count ? length : count;
+	if (copied + 1 > destination_size) {
+		errno = ERANGE;
+		return ERANGE;
+	}
+
+	CopyMemory(destination, source, copied * sizeof(wchar_t));
+	destination[copied] = L'\0';
+	return 0;
+}
+
+int mbstowcs_s(size_t* converted, wchar_t* destination, size_t destination_size,
+	const char* source, size_t count)
+{
+	int result = 0;
+
+	if (converted != NULL) {
+		*converted = 0;
+	}
+	if (source == NULL || (destination == NULL && destination_size != 0)) {
+		errno = EINVAL;
+		return EINVAL;
+	}
+
+	result = MultiByteToWideChar(CP_ACP, 0, source,
+			count == (size_t)-1 ? -1 : (int)count, destination,
+			destination == NULL ? 0 : (int)destination_size);
+	if (result == 0) {
+		if (destination != NULL && destination_size > 0) {
+			destination[0] = L'\0';
+		}
+		errno = ERANGE;
+		return ERANGE;
+	}
+	if (destination != NULL && (size_t)result > destination_size) {
+		destination[0] = L'\0';
+		errno = ERANGE;
+		return ERANGE;
+	}
+
+	if (converted != NULL) {
+		*converted = (size_t)result;
+	}
+	return 0;
+}
+
+int wcstombs_s(size_t* converted, char* destination, size_t destination_size,
+	const wchar_t* source, size_t count)
+{
+	int result = 0;
+
+	if (converted != NULL) {
+		*converted = 0;
+	}
+	if (source == NULL || (destination == NULL && destination_size != 0)) {
+		errno = EINVAL;
+		return EINVAL;
+	}
+
+	result = WideCharToMultiByte(CP_ACP, 0, source,
+			count == (size_t)-1 ? -1 : (int)count, destination,
+			destination == NULL ? 0 : (int)destination_size, NULL, NULL);
+	if (result == 0) {
+		if (destination != NULL && destination_size > 0) {
+			destination[0] = '\0';
+		}
+		errno = ERANGE;
+		return ERANGE;
+	}
+	if (destination != NULL && (size_t)result > destination_size) {
+		destination[0] = '\0';
+		errno = ERANGE;
+		return ERANGE;
+	}
+
+	if (converted != NULL) {
+		*converted = (size_t)result;
+	}
+	return 0;
+}
+
+int freopen_s(FILE** stream, const char* filename, const char* mode, FILE* old_stream)
+{
+	FILE* result = freopen(filename, mode, old_stream);
+
+	if (stream != NULL) {
+		*stream = result;
+	}
+	if (result == NULL) {
+		return errno ? errno : EINVAL;
+	}
+	return 0;
+}
 
 /* ------------------------------------------------------ one-time init ----- */
 

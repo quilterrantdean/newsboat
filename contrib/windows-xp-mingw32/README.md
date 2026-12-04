@@ -39,6 +39,13 @@ port.
 | `GetLocaleInfoEx`, `GetUserDefaultLocaleName` | the LCID-based `GetLocaleInfoW`/`GetLocaleInfoW` equivalents |
 | `CreateSymbolicLinkW` | forwards to the system function when present, otherwise `ERROR_NOT_SUPPORTED` |
 | `if_nametoindex`, `if_indextoname` | XP has no interface-name table; the lookup reports "no such interface" and callers fall back to numeric scope ids |
+| `GetFinalPathNameByHandleW` | rebuilt from `NtQueryInformationFile(FileNameInformation)` and `QueryDosDeviceW` |
+| `CompareStringOrdinal`, `GetSystemDefaultLocaleName`, `GetUserPreferredUILanguages` | ordinal comparison and BCP-47 names assembled from the LCID-based locale calls |
+| `InitializeProcThreadAttributeList`, `UpdateProcThreadAttribute`, `DeleteProcThreadAttributeList` | XP's `CreateProcess` honours none of the attributes, so they are accepted and dropped |
+| `IsThreadAFiber` | reads the fiber data word the TEB already holds |
+| `GetProcessGroupAffinity`, `GetThreadGroupAffinity` | XP has a single processor group |
+| `GetHostNameW` | `gethostname` plus `MultiByteToWideChar` |
+| `wcscpy_s`, `wcsncpy_s`, `mbstowcs_s`, `wcstombs_s`, `freopen_s` | the "secure" CRT only exists from msvcrt 8.0; reimplemented with the documented checks |
 | `GetTickCount64`, `InitializeCriticalSectionEx`, `GetDynamicTimeZoneInformation` | the XP-era functions with the same semantics |
 | SRW locks and condition variables | critical sections and counting semaphores |
 
