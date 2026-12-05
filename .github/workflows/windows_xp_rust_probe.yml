@@ -649,7 +649,7 @@ jobs:
           make -j2 \
             NEWSBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter -lrsspp $vendor_libs $system_libs" \
             PODBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter $vendor_libs $system_libs" \
-            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -L$openssl_prefix/lib -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=$@.map" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -L$openssl_prefix/lib -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=\$@.map" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
