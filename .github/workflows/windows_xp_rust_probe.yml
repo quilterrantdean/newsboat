@@ -643,11 +643,17 @@ jobs:
           fi
           printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -DNCURSES_STATIC -DLIBINTL_STATIC -DLIBICONV_STATIC -I%s -I%s\n' "$curl_include" "$openssl_include" >> config.mk
           shim_object="$compat_dir/windows-xp-api-shim.o"
-          vendor_libs="-Wl,--start-group $sqlite_lib $curl_static"
+          vendor_libs="-Wl,--start-group $sqlite_lib"
           vendor_libs="$vendor_libs -Wl,-Bstatic -lssl -lcrypto -lwinpthread -lncursesw -lintl -liconv -lz -lregex -ltre -lxml2 -ljson-c -lstfl -Wl,-Bdynamic -Wl,--end-group"
           system_libs="-lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll -luser32 -liphlpapi -lgdi32"
+          # curl-sys bundles a copy of libcurl built without any TLS backend into
+          # libnewsboat.a.  Because -lnewsboat comes before our libcurl.a, that
+          # copy used to satisfy every curl symbol, and https requests failed
+          # with "Unsupported protocol".  Pulling our libcurl in first makes the
+          # TLS-enabled definitions the ones that win.
+          rust_libs="-Wl,--whole-archive $curl_static -Wl,--no-whole-archive -lboat -lnewsboat -lfilter -lrsspp"
           make -j2 \
-            NEWSBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter -lrsspp $vendor_libs $system_libs" \
+            NEWSBOAT_LIBS="$shim_object $rust_libs $vendor_libs $system_libs" \
             PODBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter $vendor_libs $system_libs" \
             LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -L$openssl_prefix/lib -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=\$@.map" \
             newsboat podboat 2>&1 | tee "$log_file"
@@ -762,6 +768,12 @@ jobs:
           echo "::notice title=newsboat.exe strings::libcurl=$(grep -ac 'libcurl/8' newsboat.exe) schannel=$(grep -ac schannel newsboat.exe) openssl=$(grep -ac 'OpenSSL' newsboat.exe) resolve=$(grep -ac 'Could not resolve host' newsboat.exe)"
           echo "::notice title=nm sample::$(nm newsboat.exe 2>&1 | head -n 3 | tr '\n' ' ')"
           echo "::notice title=newsboat.exe file::$(ls -l newsboat.exe | awk '{print $5" bytes"}') md5=$(md5sum newsboat.exe | cut -d' ' -f1)"
+          tls_handlers=$(grep -ac 'Curl_handler_https' newsboat.exe)
+          tls_backend=$(grep -ac 'OpenSSL 1.1.1' newsboat.exe)
+          if [ "$tls_handlers" -eq 0 ] || [ "$tls_backend" -eq 0 ]; then
+            echo "::error title=libcurl in the binary::newsboat.exe carries no TLS ($tls_handlers handlers, $tls_backend OpenSSL markers); curl-sys probably won the link again"
+            exit 1
+          fi
           echo "::notice title=exe curl symbols::$(nm newsboat.exe 2>/dev/null | grep -o 'Curl_[A-Za-z_0-9]*' | sort -u | head -n 18 | tr '\n' ' ')"
           echo "::notice title=exe ssl symbols::ssl_ctx=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_CTX_new') ssl_lib=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_library_init') crypto=$(nm newsboat.exe 2>/dev/null | grep -c 'EVP_DigestInit')"
           echo "::notice title=exe symbol kinds::defined_curl_handlers=$(nm newsboat.exe 2>/dev/null | grep -cE '^[0-9a-f]+ [TDRB] Curl_handler_') undefined_curl=$(nm newsboat.exe 2>/dev/null | grep -cE '^ +U (curl_|Curl_)')"
