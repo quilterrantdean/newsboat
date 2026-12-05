@@ -629,7 +629,7 @@ jobs:
           # reviewed (and used to regenerate the allowlist) without artifacts.
           awk '{ entry[NR] = $0 }
             END {
-              chunk = 60;
+              chunk = 100;
               for (start = 1; start <= NR; start += chunk) {
                 joined = "";
                 finish = start + chunk - 1;
@@ -637,7 +637,7 @@ jobs:
                 for (i = start; i <= finish; i++) {
                   joined = joined (joined == "" ? "" : " ") entry[i];
                 }
-                printf "::notice title=XP import inventory %d-%d::%s\\n", start, finish, joined;
+                printf "::notice title=XP import inventory %d-%d::%s\n", start, finish, joined;
               }
             }' "$inventory"
 
