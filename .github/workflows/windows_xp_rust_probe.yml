@@ -681,12 +681,13 @@ jobs:
         run: |
           set +e
           # "Unsupported protocol" on XP is either a URL without a scheme or a
-          # missing TLS backend, so record what actually ended up in the binary.
-          handlers=$(nm newsboat.exe 2>/dev/null |
-            grep -oE 'Curl_handler_(http|https|ftp)$' | sort -u | tr '\n' ' ')
-          schannel=$(strings newsboat.exe 2>/dev/null |
-            grep -ciE 'schannel|secur32|AcquireCredentialsHandle')
-          echo "::notice title=TLS in the executables::handlers=[${handlers}] schannel_strings=[${schannel}]"
+          # missing TLS backend.  grep reads the binary itself, so this works
+          # without nm/strings being installed on the runner.
+          libcurl() { grep -ac "$1" newsboat.exe; }
+          handlers=$(grep -ao 'Curl_handler_[a-z0-9]*' newsboat.exe | sort -u | tr '\n' ' ')
+          echo "::notice title=TLS in newsboat.exe::curl_banner=[$(libcurl 'libcurl/8')] schannel=[$(libcurl 'schannel')] openssl=[$(libcurl 'OpenSSL')] unsupported=[$(libcurl 'Unsupported protocol')] handlers=[${handlers:-none}]"
+          ls -l newsboat.exe podboat.exe xp-curlprobe.exe 2>&1 | head -n 3
+
 
       - name: Verify the application executable is x86 PE with the XP subsystem
         run: |
@@ -706,6 +707,8 @@ jobs:
           if [ -f xp-curlprobe.exe ]; then
             cp xp-curlprobe.exe "$dist_dir/"
           fi
+          cp contrib/windows-xp-mingw32/portable/newsboat.cmd \
+             contrib/windows-xp-mingw32/portable/podboat.cmd "$dist_dir/"
 
           # Everything except the Windows system DLLs is linked in statically, so
           # anything else in the import table means the static link regressed.
@@ -732,6 +735,10 @@ jobs:
             'libiconv, zlib and the mingw-w64 runtime) is linked in statically, so there' \
             'are no DLLs to copy alongside them.' \
             '' \
+            '' \
+            'For a portable setup, double-click newsboat.cmd instead of newsboat.exe:' \
+            'it keeps urls, config, cache.db, queue and the history files in this same' \
+            'folder.  newsboat.exe on its own uses the %HOME%\.newsboat folder.' \
             'The only imports are Windows system DLLs that ship with Windows XP SP3:' \
             ' KERNEL32, USER32, ADVAPI32, WS2_32, IPHLPAPI, USERENV, NTDLL and msvcrt.' \
             'The Vista-era APIs the toolchain still references (GetTickCount64,' \
