@@ -377,6 +377,15 @@ jobs:
               "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/OpenSSL_1_1_1w"
             tar -xzf "$deps_dir/openssl.tar.gz" -C "$deps_dir"
             mv "$deps_dir/openssl-OpenSSL_1_1_1w" "$openssl_source"
+            # MSYS2's MINGW32 toolchain only ships the unprefixed binutils, so
+            # give OpenSSL the i686-w64-mingw32-ar it expects.
+            mkdir -p "$deps_dir/bin"
+            for tool in ar ranlib nm strip dlltool objcopy; do
+              if [ -x "/mingw32/bin/$tool.exe" ]; then
+                ln -sf "/mingw32/bin/$tool.exe" "$deps_dir/bin/i686-w64-mingw32-$tool.exe"
+              fi
+            done
+            export PATH="$deps_dir/bin:$PATH"
             cd "$openssl_source"
             ./Configure mingw \
               no-shared \
@@ -384,6 +393,7 @@ jobs:
               no-asm \
               no-comp \
               --prefix="$openssl_prefix" \
+              --openssldir="$openssl_prefix/ssl" \
               --cross-compile-prefix=i686-w64-mingw32- \
               -D_WIN32_WINNT=0x0501
             make -j2 build_libs
