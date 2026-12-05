@@ -16,7 +16,7 @@ The workflow in `.github/workflows/windows_xp_rust_probe.yml` therefore
    implements the post-XP entry points that the binaries reference, using only
    primitives that XP's kernel and ntdll provide, and
 3. links every third-party dependency statically (SQLite, libcurl with the
-   Schannel backend, ncursesw, STFL, libxml2, json-c, gettext, libiconv, zlib,
+   OpenSSL backend, ncursesw, STFL, libxml2, json-c, gettext, libiconv, zlib,
    libwinpthread, libstdc++ and libgcc), so the resulting executables import
    nothing but the system DLLs that Windows XP ships.
 
@@ -86,8 +86,10 @@ The import tables currently reference only `KERNEL32.dll`, `USER32.dll`,
 `ADVAPI32.dll`, `WS2_32.dll`, `IPHLPAPI.DLL`, `USERENV.dll`, `NTDLL.dll` and
 `msvcrt.dll`.
 
-TLS comes from Schannel, so HTTPS support on XP is limited to what XP's own
-Schannel offers (TLS 1.0) and to the certificates in the XP root store.
+TLS comes from a statically linked OpenSSL 1.1.1, so the build speaks TLS 1.0
+through TLS 1.2 rather than the TLS 1.0 that XP's own Schannel stops at. The
+Mozilla CA bundle is embedded into libcurl at build time (`--with-ca-embed`), so
+certificate verification does not depend on the root store of Windows XP.
 
 The shim cannot help here: a DLL's imports are bound to the exporting system
 DLL, not to symbols in `newsboat.exe`. That is why the build now links these

@@ -359,7 +359,51 @@ jobs:
             exit "$status"
           fi
 
-      - name: Build libcurl with Schannel for Windows XP
+      - name: Build OpenSSL with the Windows XP API level
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-openssl.log"
+          (
+            set -e
+            deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+            openssl_prefix="$deps_dir/openssl-prefix"
+            openssl_source="$deps_dir/openssl-1.1.1w"
+            rm -rf "$openssl_source" "$openssl_prefix"
+            mkdir -p "$deps_dir"
+            # Schannel on XP SP3 stops at TLS 1.0, which the feeds we care about
+            # no longer speak, so libcurl gets OpenSSL instead.
+            curl -LsS -o "$deps_dir/openssl.tar.gz" \
+              "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/OpenSSL_1_1_1w"
+            tar -xzf "$deps_dir/openssl.tar.gz" -C "$deps_dir"
+            mv "$deps_dir/openssl-OpenSSL_1_1_1w" "$openssl_source"
+            cd "$openssl_source"
+            ./Configure mingw \
+              no-shared \
+              no-tests \
+              no-asm \
+              no-comp \
+              --prefix="$openssl_prefix" \
+              --cross-compile-prefix=i686-w64-mingw32- \
+              -D_WIN32_WINNT=0x0501
+            make -j2 build_libs
+            make install_sw
+            ls -l "$openssl_prefix/lib" "$openssl_prefix/include/openssl/ssl.h"
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### OpenSSL build diagnostics'
+              tail -n 40 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=OpenSSL build diagnostics::$escaped"
+            done < <(tail -n 12 "$log_file")
+            exit "$status"
+          fi
+
+      - name: Build libcurl with OpenSSL TLS for Windows XP
         run: |
           set +e
           set -o pipefail
@@ -375,12 +419,24 @@ jobs:
               "https://github.com/curl/curl/releases/download/curl-8_10_1/curl-8.10.1.tar.gz"
             tar -xzf "$deps_dir/curl.tar.gz" -C "$deps_dir"
             cd "$curl_source"
-            CFLAGS="-O2 -march=prescott -D_WIN32_WINNT=0x0501" ./configure \
+            openssl_prefix="$deps_dir/openssl-prefix"
+            ca_bundle="$deps_dir/ca-bundle.crt"
+            if [ ! -f "$ca_bundle" ]; then
+              curl -LsS -o "$deps_dir/ca-bundle.tar.gz" \
+                "https://codeload.github.com/bagder/ca-bundle/tar.gz/refs/heads/master"
+              tar -xzf "$deps_dir/ca-bundle.tar.gz" -C "$deps_dir"
+              mv "$deps_dir/ca-bundle-master/ca-bundle.crt" "$ca_bundle"
+            fi
+            echo "::notice title=CA bundle::$ca_bundle certificates=$(grep -c 'BEGIN CERTIFICATE' "$ca_bundle")"
+            CFLAGS="-O2 -march=prescott -D_WIN32_WINNT=0x0501" \
+            CPPFLAGS="-I$openssl_prefix/include" \
+            LDFLAGS="-L$openssl_prefix/lib" ./configure \
               --host=i686-w64-mingw32 \
               --prefix="$curl_prefix" \
               --enable-static \
               --disable-shared \
-              --with-schannel \
+              --with-openssl="$openssl_prefix" \
+              --with-ca-embed="$ca_bundle" \
               --without-libssh2 \
               --without-nghttp2 \
               --without-brotli \
@@ -425,12 +481,14 @@ jobs:
           curl_prefix="$deps_dir/curl-prefix"
           curl_static=$(find "$curl_prefix" -name 'libcurl.a' 2>/dev/null | head -n 1)
           shim_object="$compat_dir/windows-xp-api-shim.o"
+          openssl_prefix="$deps_dir/openssl-prefix"
           output=$(i686-w64-mingw32-gcc -O2 -march=prescott -D_WIN32_WINNT=0x0501 \
-            -DCURL_STATICLIB -I"$curl_prefix/include" \
+            -DCURL_STATICLIB -I"$curl_prefix/include" -I"$openssl_prefix/include" \
             contrib/windows-xp-mingw32/xp-curlprobe.c \
             -o xp-curlprobe.exe \
+            -L"$openssl_prefix/lib" \
             "$shim_object" "$curl_static" \
-            -Wl,-Bstatic -lwinpthread -lz -Wl,-Bdynamic \
+            -Wl,-Bstatic -lssl -lcrypto -lwinpthread -lz -Wl,-Bdynamic \
             -lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll \
             -luser32 -liphlpapi 2>&1)
           status=$?
@@ -556,6 +614,8 @@ jobs:
           sqlite_lib="$deps_dir/sqlite/libsqlite3.a"
           curl_prefix="$deps_dir/curl-prefix"
           curl_include="$curl_prefix/include"
+          openssl_prefix="$deps_dir/openssl-prefix"
+          openssl_include="$openssl_prefix/include"
           curl_static=$(find "$curl_prefix" -name 'libcurl.a' 2>/dev/null | head -n 1)
           echo "::notice title=libcurl static archive::${curl_static:-not found}"
           ls -l "$sqlite_lib" "$curl_include/curl/curl.h" 2>&1 || true
@@ -570,15 +630,15 @@ jobs:
             echo "::error title=libcurl static archive::libcurl.a was not produced by the curl build"
             exit 1
           fi
-          printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -DNCURSES_STATIC -DLIBINTL_STATIC -DLIBICONV_STATIC -I%s\n' "$curl_include" >> config.mk
+          printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -DNCURSES_STATIC -DLIBINTL_STATIC -DLIBICONV_STATIC -I%s -I%s\n' "$curl_include" "$openssl_include" >> config.mk
           shim_object="$compat_dir/windows-xp-api-shim.o"
           vendor_libs="-Wl,--start-group $sqlite_lib $curl_static"
-          vendor_libs="$vendor_libs -Wl,-Bstatic -lwinpthread -lncursesw -lintl -liconv -lz -lregex -ltre -lxml2 -ljson-c -lstfl -Wl,-Bdynamic -Wl,--end-group"
+          vendor_libs="$vendor_libs -Wl,-Bstatic -lssl -lcrypto -lwinpthread -lncursesw -lintl -liconv -lz -lregex -ltre -lxml2 -ljson-c -lstfl -Wl,-Bdynamic -Wl,--end-group"
           system_libs="-lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll -luser32 -liphlpapi -lgdi32"
           make -j2 \
             NEWSBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter -lrsspp $vendor_libs $system_libs" \
             PODBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter $vendor_libs $system_libs" \
-            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=newsboat.map" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -L$openssl_prefix/lib -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=newsboat.map" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
@@ -740,7 +800,7 @@ jobs:
             '' \
             'Unpack this directory anywhere and run newsboat.exe or podboat.exe.  The' \
             'executables are self-contained: every dependency (SQLite, libcurl with the' \
-            'Windows Schannel TLS backend, ncursesw, STFL, libxml2, json-c, gettext,' \
+            'OpenSSL 1.1.1 TLS backend, ncursesw, STFL, libxml2, json-c, gettext,' \
             'libiconv, zlib and the mingw-w64 runtime) is linked in statically, so there' \
             'are no DLLs to copy alongside them.' \
             '' \
@@ -754,10 +814,10 @@ jobs:
             'condition variables, InitializeCriticalSectionEx and friends) are provided' \
             'by the compatibility shim built from contrib/windows-xp-mingw32.' \
             '' \
-            'Windows XP SP3 only offers TLS 1.0 through Schannel, so feeds behind a' \
-            'server that insists on TLS 1.2 or newer cannot be fetched from XP, and' \
-            'modern certificate chains may fail to verify because the XP root store is' \
-            'long out of date.' \
+            'TLS comes from a statically linked OpenSSL 1.1.1, so HTTPS on XP speaks' \
+            'TLS 1.0 up to TLS 1.2 instead of the TLS 1.0 that Schannel stops at.' \
+            'The Mozilla CA bundle is embedded in libcurl, so certificate checks no' \
+            'longer depend on the long out of date root store of Windows XP.' \
             'If reloading a feed fails, the message comes straight from libcurl:' \
             '  * "Unsupported protocol" means the URL does not start with http:// or' \
             '    https://.  Browser copy-and-paste often yields feed://, rss:// or a' \
