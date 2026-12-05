@@ -440,7 +440,8 @@ jobs:
             echo "::notice title=CA bundle::$ca_bundle certificates=$(grep -c 'BEGIN CERTIFICATE' "$ca_bundle")"
             CFLAGS="-O2 -march=prescott -D_WIN32_WINNT=0x0501" \
             CPPFLAGS="-I$openssl_prefix/include" \
-            LDFLAGS="-L$openssl_prefix/lib" ./configure \
+            LDFLAGS="-L$openssl_prefix/lib" \
+            LIBS="-lws2_32 -lcrypt32 -lgdi32 -ladvapi32 -luser32" ./configure \
               --host=i686-w64-mingw32 \
               --prefix="$curl_prefix" \
               --enable-static \
