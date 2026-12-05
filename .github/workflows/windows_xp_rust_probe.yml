@@ -764,6 +764,8 @@ jobs:
           echo "::notice title=newsboat.exe file::$(ls -l newsboat.exe | awk '{print $5" bytes"}') md5=$(md5sum newsboat.exe | cut -d' ' -f1)"
           echo "::notice title=exe curl symbols::$(nm newsboat.exe 2>/dev/null | grep -o 'Curl_[A-Za-z_0-9]*' | sort -u | head -n 18 | tr '\n' ' ')"
           echo "::notice title=exe ssl symbols::ssl_ctx=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_CTX_new') ssl_lib=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_library_init') crypto=$(nm newsboat.exe 2>/dev/null | grep -c 'EVP_DigestInit')"
+          echo "::notice title=exe symbol kinds::defined_curl_handlers=$(nm newsboat.exe 2>/dev/null | grep -cE '^[0-9a-f]+ [TDRB] Curl_handler_') undefined_curl=$(nm newsboat.exe 2>/dev/null | grep -cE '^ +U (curl_|Curl_)')"
+          echo "::notice title=probe symbols::ssl_ctx=$(nm xp-curlprobe.exe 2>/dev/null | grep -c 'SSL_CTX_new') https_handler=$(nm xp-curlprobe.exe 2>/dev/null | grep -cE '^[0-9a-f]+ [TDRB] Curl_handler_https') openssl_strings=$(grep -ac 'OpenSSL' xp-curlprobe.exe)"
           map_file=$(ls newsboat*.map 2>/dev/null | head -n 1)
           if [ -n "$map_file" ]; then
             echo "::notice title=link map::file=$map_file members=$(grep -o 'libcurl\.a([^)]*)' "$map_file" | sort -u | head -n 14 | tr '\n' ' ')"
