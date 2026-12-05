@@ -417,6 +417,31 @@ jobs:
             exit "$status"
           fi
 
+      - name: Build the XP curl probe
+        run: |
+          set +e
+          deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+          compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
+          curl_prefix="$deps_dir/curl-prefix"
+          curl_static=$(find "$curl_prefix" -name 'libcurl.a' 2>/dev/null | head -n 1)
+          shim_object="$compat_dir/windows-xp-api-shim.o"
+          output=$(i686-w64-mingw32-gcc -O2 -march=prescott -D_WIN32_WINNT=0x0501 \
+            -DCURL_STATICLIB -I"$curl_prefix/include" \
+            contrib/windows-xp-mingw32/xp-curlprobe.c \
+            -o xp-curlprobe.exe \
+            "$shim_object" "$curl_static" \
+            -Wl,-Bstatic -lwinpthread -lz -Wl,-Bdynamic \
+            -lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luser32 2>&1)
+          status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g' | cut -c1-300)
+              echo "::error title=XP curl probe::$escaped"
+            done < <(printf '%s\n' "$output" | tail -n 10)
+          fi
+          exit "$status"
+
       - name: Build the x86 libxml2 and json-c dependencies
         run: |
           set +e
@@ -666,11 +691,14 @@ jobs:
           rm -rf "$workspace/dist"
           mkdir -p "$dist_dir"
           cp newsboat.exe podboat.exe "$dist_dir/"
+          if [ -f xp-curlprobe.exe ]; then
+            cp xp-curlprobe.exe "$dist_dir/"
+          fi
 
           # Everything except the Windows system DLLs is linked in statically, so
           # anything else in the import table means the static link regressed.
           system_dlls='^(kernel32|user32|advapi32|shell32|ole32|oleaut32|ws2_32|wsock32|ntdll|msvcrt|gdi32|userenv|secur32|crypt32|iphlpapi|comdlg32|comctl32|winmm|imm32|rpcrt4|shlwapi|version|wldap32|psapi|mswsock|dnsapi|normaliz|setupapi|uxtheme|mpr|netapi32|dbghelp|bcrypt|bcryptprimitives)\.dll$'
-          imported_dlls="$(for exe in newsboat.exe podboat.exe; do
+          imported_dlls="$(for exe in newsboat.exe podboat.exe xp-curlprobe.exe; do
             objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p'
           done | sort -u)"
           unexpected=0
@@ -711,6 +739,11 @@ jobs:
             'To see what happened, run newsboat.exe -d C:\newsboat.log -l 6, press' \
             'r to reload, quit, and look for the "parse_url" lines in the log.' \
             '' \
+            'xp-curlprobe.exe is a diagnostic: on its own it prints the protocols,' \
+            'TLS backend and features compiled into this build, and given a URL it' \
+            'fetches it verbosely and reports the exact libcurl error:' \
+            '    xp-curlprobe.exe https://example.org/feed.xml' \
+            '' \
             '' \
             'This build is experimental and has not been validated on a real Windows XP' \
             'installation.' \
@@ -732,7 +765,7 @@ jobs:
           post_xp_dlls='^(api-ms-win-|ext-ms-|kernelbase\.dll|ucrtbase\.dll|msvcp[0-9]+\.dll|vcruntime[0-9]+\.dll|dwmapi\.dll|bcrypt\.dll|bcryptprimitives\.dll)'
           incompatible=0
           : > "$audit_file"
-          for exe in newsboat.exe podboat.exe; do
+          for exe in newsboat.exe podboat.exe xp-curlprobe.exe; do
             echo "### $exe" >> "$audit_file"
             dlls=$(objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' | sort -u)
             symbols=$(objdump -p "$exe" | sed -n 's/^.*[[:space:]]\([A-Za-z_][A-Za-z0-9_@]*\)$/\1/p' | sed 's/@[0-9]*$//' | sort -u)
