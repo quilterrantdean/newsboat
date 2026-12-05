@@ -649,7 +649,7 @@ jobs:
           make -j2 \
             NEWSBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter -lrsspp $vendor_libs $system_libs" \
             PODBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter $vendor_libs $system_libs" \
-            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -L$openssl_prefix/lib -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=newsboat.map" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -L$openssl_prefix/lib -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=$@.map" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
@@ -761,8 +761,12 @@ jobs:
           echo "::notice title=newsboat.exe symbols::count=$(nm newsboat.exe 2>/dev/null | wc -l) curl=$(nm newsboat.exe 2>/dev/null | grep -c 'Curl_') schannel=$(nm newsboat.exe 2>/dev/null | grep -ci schannel) https=$(nm newsboat.exe 2>/dev/null | grep -c 'Curl_handler_https')"
           echo "::notice title=newsboat.exe strings::libcurl=$(grep -ac 'libcurl/8' newsboat.exe) schannel=$(grep -ac schannel newsboat.exe) openssl=$(grep -ac 'OpenSSL' newsboat.exe) resolve=$(grep -ac 'Could not resolve host' newsboat.exe)"
           echo "::notice title=nm sample::$(nm newsboat.exe 2>&1 | head -n 3 | tr '\n' ' ')"
-          if [ -f newsboat.map ]; then
-            echo "::notice title=link map::lines=$(wc -l < newsboat.map) curl_lines=$(grep -c 'libcurl' newsboat.map) sample=$(grep -m 3 'libcurl' newsboat.map | cut -c1-120 | tr '\n' ' ')"
+          echo "::notice title=newsboat.exe file::$(ls -l newsboat.exe | awk '{print $5" bytes"}') md5=$(md5sum newsboat.exe | cut -d' ' -f1)"
+          echo "::notice title=exe curl symbols::$(nm newsboat.exe 2>/dev/null | grep -o 'Curl_[A-Za-z_0-9]*' | sort -u | head -n 18 | tr '\n' ' ')"
+          echo "::notice title=exe ssl symbols::ssl_ctx=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_CTX_new') ssl_lib=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_library_init') crypto=$(nm newsboat.exe 2>/dev/null | grep -c 'EVP_DigestInit')"
+          map_file=$(ls newsboat*.map 2>/dev/null | head -n 1)
+          if [ -n "$map_file" ]; then
+            echo "::notice title=link map::file=$map_file members=$(grep -o 'libcurl\.a([^)]*)' "$map_file" | sort -u | head -n 14 | tr '\n' ' ')"
           else
             echo "::notice title=link map::not written"
           fi
