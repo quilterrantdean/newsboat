@@ -855,7 +855,9 @@ jobs:
             '' \
             'For a portable setup, double-click newsboat.cmd instead of newsboat.exe:' \
             'it keeps urls, config, cache.db, queue and the history files in this same' \
-            'folder.  newsboat.exe on its own uses the %HOME%\.newsboat folder.' \
+            'folder.  Put a plain text file called "urls" (no .txt suffix) next to it,' \
+            'one feed URL per line; "urls.txt" is accepted too.  newsboat.exe on its' \
+            'own uses the %HOME%\.newsboat folder instead.' \
             'The only imports are Windows system DLLs that ship with Windows XP SP3:' \
             ' KERNEL32, USER32, ADVAPI32, WS2_32, IPHLPAPI, USERENV, NTDLL and msvcrt.' \
             'The Vista-era APIs the toolchain still references (GetTickCount64,' \
