@@ -1,8 +1,12 @@
 #include "file_system.h"
 
+#include <sys/types.h>
+#ifndef _WIN32
 #include <grp.h>
 #include <pwd.h>
-#include <sys/types.h>
+#else
+#include <cstdlib>
+#endif
 
 #include "strprintf.h"
 
@@ -20,8 +24,14 @@ FileType mode_to_filetype(mode_t mode)
 		{S_IFBLK, FileType::BlockDevice},
 		{S_IFCHR, FileType::CharDevice},
 		{S_IFIFO, FileType::Fifo},
+#ifdef S_IFLNK
 		{S_IFLNK, FileType::Symlink},
+#elif defined(_S_IFLNK)
+		{_S_IFLNK, FileType::Symlink},
+#endif
+#ifdef S_IFSOCK
 		{S_IFSOCK, FileType::Socket},
+#endif
 		{0, FileType::Unknown}
 	};
 
@@ -87,22 +97,35 @@ std::optional<char> mode_suffix(mode_t mode)
 	return std::nullopt;
 }
 
-std::string get_user_padded(uid_t uid)
+std::string get_user_padded(UserId uid)
 {
+#ifdef _WIN32
+	(void)uid;
+	const char* username = std::getenv("USERNAME");
+	if (username != nullptr) {
+		return strprintf::fmt("%-8s", username);
+	}
+#else
 	const struct passwd* spw = ::getpwuid(uid);
 	if (spw != nullptr) {
 		return strprintf::fmt("%-8s", spw->pw_name);
 	}
+#endif
 	return "????????";
 }
 
-std::string get_group_padded(gid_t gid)
+std::string get_group_padded(GroupId gid)
 {
+#ifdef _WIN32
+	(void)gid;
+	return "--------";
+#else
 	const struct group* sgr = ::getgrgid(gid);
 	if (sgr != nullptr) {
 		return strprintf::fmt("%-8s", sgr->gr_name);
 	}
 	return "????????";
+#endif
 }
 
 std::string permissions_string(mode_t mode)

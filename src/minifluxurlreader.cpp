@@ -33,7 +33,7 @@ std::optional<utils::ReadTextFileError> MinifluxUrlReader::reload()
 		LOG(Level::INFO, "added %s to URL list", url.first);
 		feed_urls.emplace_back(FeedUrl{url.first, FeedOrigin{}, url.second});
 		for (const auto& tag : url.second) {
-			LOG(Level::DEBUG, "%s: added tag %s", url.first, tag);
+			LOG(Level::DEBUG_, "%s: added tag %s", url.first, tag);
 		}
 	}
 

@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <curl/curl.h>
-#include <langinfo.h>
-#include <sys/utsname.h>
 
 #include "cache.h"
 #include "config.h"
@@ -105,7 +103,7 @@ void RssIgnores::dump_config(std::vector<std::string>& config_output) const
 bool RssIgnores::matches_expr(std::shared_ptr<Matcher> expr, RssItem* item)
 {
 	if (expr->matches(item)) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"RssIgnores::matches_expr: found match");
 		return true;
 	}
@@ -132,7 +130,7 @@ bool RssIgnores::matches(RssItem* item)
 	for (const auto& ign : regex_ignores) {
 		const std::string pattern = ign.first;
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"RssIgnores::matches: ign.first = `%s' item->feedurl = `%s'",
 			pattern,
 			item->feedurl());

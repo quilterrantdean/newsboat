@@ -23,7 +23,7 @@ void ColorManager::register_commands(ConfigParser& cfgparser)
 void ColorManager::handle_action(std::string_view action,
 	const std::vector<std::string>& params)
 {
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ColorManager::handle_action(%s,...) was called",
 		action);
 

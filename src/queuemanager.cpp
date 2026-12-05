@@ -158,7 +158,7 @@ EnqueueResult QueueManager::autoenqueue(RssFeed& feed)
 		const auto enclosure_type = item->enclosure_type();
 		const auto enclosure_url = item->enclosure_url();
 		if (!utils::is_http_url(enclosure_url)) {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"QueueManager::autoenqueue: skipping enclosure with "
 				"invalid URL `%s'",
 				enclosure_url);
@@ -166,12 +166,12 @@ EnqueueResult QueueManager::autoenqueue(RssFeed& feed)
 		}
 
 		if (!enclosure_type.empty() && !utils::is_valid_podcast_type(enclosure_type)) {
-			LOG(Level::DEBUG, "QueueManager::autoenqueue: Skipping enclosure with url `%s'"
+			LOG(Level::DEBUG_, "QueueManager::autoenqueue: Skipping enclosure with url `%s'"
 				" because of invalid podcast type `%s'", enclosure_url, enclosure_type);
 			continue;
 		}
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"QueueManager::autoenqueue: enclosure_url = `%s' enclosure_type = `%s'",
 			enclosure_url,
 			enclosure_type);

@@ -38,7 +38,7 @@ FreshRssApi::FreshRssApi(ConfigContainer& c)
 bool FreshRssApi::authenticate()
 {
 	auth = retrieve_auth();
-	LOG(Level::DEBUG, "FreshRssApi::authenticate: Auth = %s", auth);
+	LOG(Level::DEBUG_, "FreshRssApi::authenticate: Auth = %s", auth);
 	return auth != "";
 }
 
@@ -75,7 +75,7 @@ std::string FreshRssApi::retrieve_auth()
 
 	const std::string result = curlDataReceiver->get_data();
 	for (const auto& line : utils::tokenize(result)) {
-		LOG(Level::DEBUG, "FreshRssApi::retrieve_auth: line = %s", line);
+		LOG(Level::DEBUG_, "FreshRssApi::retrieve_auth: line = %s", line);
 		if (line.substr(0, 5) == "Auth=") {
 			std::string auth = line.substr(5, line.length() - 5);
 			return auth;
@@ -106,13 +106,13 @@ std::vector<TaggedFeedUrl> FreshRssApi::get_subscribed_urls()
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FreshRssApi::get_subscribed_urls: document = %s",
 		result);
 
 	json_object* reply = json_tokener_parse(result.c_str());
 	if (reply == nullptr) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"FreshRssApi::get_subscribed_urls: failed to parse "
 			"response "
 			"as JSON.");
@@ -185,7 +185,7 @@ void FreshRssApi::add_custom_headers(curl_slist** custom_headers)
 		auth_header = strprintf::fmt(
 				"Authorization: GoogleLogin auth=%s", auth);
 	}
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FreshRssApi::add_custom_headers header = %s",
 		auth_header);
 	*custom_headers =
@@ -202,7 +202,7 @@ bool FreshRssApi::mark_all_read(const std::string& feedurl)
 	try {
 		real_feedurl = utils::unescape_url(elems[0]);
 	} catch (const std::runtime_error& e) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FreshRssApi::mark_all_read: Failed to "
 			"unescape_url(%s): %s",
 			elems[0],
@@ -228,7 +228,7 @@ bool FreshRssApi::mark_article_read(const std::string& guid, bool read)
 
 	std::thread t{[=]()
 	{
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FreshRssApi::mark_article_read: inside thread, marking "
 			"article as read...");
 		mark_article_read_with_token(guid, read, token);
@@ -263,7 +263,7 @@ bool FreshRssApi::mark_article_read_with_token(const std::string& guid,
 			cfg.get_configvalue("freshrss-url") + FRESHRSS_API_EDIT_TAG_URL,
 			postcontent);
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FreshRssApi::mark_article_read_with_token: postcontent = %s "
 		"result "
 		"= %s",
@@ -292,7 +292,7 @@ std::string FreshRssApi::get_new_token()
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG, "FreshRssApi::get_new_token: token = %s", result);
+	LOG(Level::DEBUG_, "FreshRssApi::get_new_token: token = %s", result);
 
 	return result;
 }
@@ -399,7 +399,7 @@ std::string FreshRssApi::post_content(const std::string& url,
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FreshRssApi::post_content: url = %s postdata = %s result = %s",
 		url,
 		postdata,
@@ -434,7 +434,7 @@ rsspp::Feed FreshRssApi::fetch_feed(const std::string& id, CurlHandle& cached_ha
 
 	const std::string result = curlDataReceiver->get_data();
 	if (result.empty()) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"FreshRssApi::fetch_feed: Empty response: %s",
 			result);
 		return feed;
@@ -443,7 +443,7 @@ rsspp::Feed FreshRssApi::fetch_feed(const std::string& id, CurlHandle& cached_ha
 	try {
 		content = nlohmann::json::parse(result);
 	} catch (nlohmann::json::parse_error& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"FreshRssApi::fetch_feed: reply failed to parse: %s",
 			result);
 		return feed;
@@ -452,12 +452,12 @@ rsspp::Feed FreshRssApi::fetch_feed(const std::string& id, CurlHandle& cached_ha
 
 	const nlohmann::json entries = content["items"];
 	if (!entries.is_array()) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"FreshRssApi::fetch_feed: items is not an array");
 		return feed;
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FreshRssApi::fetch_feed: %" PRIu64 " items",
 		static_cast<uint64_t>(entries.size()));
 	try {
@@ -547,7 +547,7 @@ rsspp::Feed FreshRssApi::fetch_feed(const std::string& id, CurlHandle& cached_ha
 			feed.items.push_back(item);
 		}
 	} catch (nlohmann::json::exception& e) {
-		LOG(Level::ERROR, "Exception occurred while parsing feed: ", e.what());
+		LOG(Level::ERROR_, "Exception occurred while parsing feed: ", e.what());
 	}
 
 	return feed;

@@ -5,11 +5,16 @@ on:
   pull_request:
     paths:
       - .github/workflows/windows_xp_rust_probe.yml
+      - Cargo.lock
+      - Cargo.toml
+      - Makefile
+      - include/**
+      - src/**
+      - rss/**
+      - rust/**
       - contrib/windows-xp-rust-probe/**
-  push:
-    paths:
-      - .github/workflows/windows_xp_rust_probe.yml
-      - contrib/windows-xp-rust-probe/**
+      - contrib/windows-xp-staticlib-probe/**
+      - contrib/windows-xp-mingw32/**
 
 permissions:
   contents: read
@@ -20,7 +25,8 @@ jobs:
     runs-on: windows-2022
 
     env:
-      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-cpu=prescott
+      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-cpu=prescott -C target-feature=+crt-static
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-xp-probe
 
     steps:
       - name: Check out the code
@@ -31,14 +37,19 @@ jobs:
         with:
           targets: i686-pc-windows-msvc
 
-      - name: Build the XP-compatible probe
+      - name: Set up the 32-bit MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build the XP-compatible Rust executable probe
         working-directory: contrib/windows-xp-rust-probe
         run: cargo build --release --target i686-pc-windows-msvc
 
-      - name: Verify the executable declares Windows XP as its subsystem
+      - name: Verify the Rust probe is a 32-bit XP executable
         shell: pwsh
         run: |
-          $executable = "contrib/windows-xp-rust-probe/target/i686-pc-windows-msvc/release/windows-xp-rust-probe.exe"
+          $executable = "$env:CARGO_TARGET_DIR/i686-pc-windows-msvc/release/windows-xp-rust-probe.exe"
           $bytes = [System.IO.File]::ReadAllBytes($executable)
           $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3c)
           $machine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
@@ -54,3 +65,920 @@ jobs:
             throw "Expected Windows XP subsystem version 5.01; got $majorSubsystem.$minorSubsystem"
           }
           Write-Host "Verified x86 PE32 executable with Windows XP subsystem version 5.01."
+
+      - name: Reuse the XP compatibility libraries for the static-library probe
+        shell: pwsh
+        run: |
+          $vcLtl = Get-ChildItem -Path $env:CARGO_TARGET_DIR -Directory -Filter "VC-LTL-5.2.2" -Recurse | Select-Object -First 1
+          $yyThunks = Get-ChildItem -Path $env:CARGO_TARGET_DIR -Directory -Filter "YY-Thunks-1.1.7" -Recurse | Select-Object -First 1
+          if (-not $vcLtl -or -not $yyThunks) {
+            Get-ChildItem -Path $env:CARGO_TARGET_DIR -Directory -Recurse | ForEach-Object { Write-Host $_.FullName }
+            throw "Could not locate the VC-LTL5 or YY-Thunks extraction directories."
+          }
+          Write-Host "VC-LTL5: $($vcLtl.FullName)"
+          Write-Host "YY-Thunks: $($yyThunks.FullName)"
+          Add-Content -Path $env:GITHUB_ENV -Value "VC_LTL=$($vcLtl.FullName)"
+          Add-Content -Path $env:GITHUB_ENV -Value "YY_THUNKS=$($yyThunks.FullName)"
+
+      - name: Build the Rust static-library probe
+        working-directory: contrib/windows-xp-staticlib-probe
+        run: cargo build --release --target i686-pc-windows-msvc
+
+      - name: Link the Rust static library into a C++ XP executable
+        shell: pwsh
+        run: |
+          $target = "$env:CARGO_TARGET_DIR/i686-pc-windows-msvc/release"
+          $staticLibrary = Join-Path $target "windows_xp_staticlib_probe.lib"
+          $cppSource = "contrib/windows-xp-staticlib-probe/src/main.cpp"
+          $yyObject = Join-Path $env:YY_THUNKS "objs/x86/YY_Thunks_for_WinXP.obj"
+          $vcLtlLibraries = Join-Path $env:VC_LTL "TargetPlatform/5.1.2600.0/lib/Win32"
+          $outputDirectory = Join-Path $target "cpp-link-probe"
+          $executable = Join-Path $outputDirectory "windows-xp-staticlib-probe.exe"
+          New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
+
+          foreach ($path in @($staticLibrary, $cppSource, $yyObject, $vcLtlLibraries)) {
+            if (-not (Test-Path $path)) { throw "Required link input not found: $path" }
+          }
+
+          & cl.exe /nologo /EHsc /MT /O2 "/Fo$outputDirectory/" "/Fe$executable" $cppSource $staticLibrary $yyObject /link "/SUBSYSTEM:CONSOLE,5.01" "/LIBPATH:$vcLtlLibraries"
+          if ($LASTEXITCODE -ne 0) { throw "MSVC failed to link the C++ executable with the Rust static library." }
+
+          & $executable
+          if ($LASTEXITCODE -ne 0) { throw "The C++ executable did not receive the expected value from Rust." }
+
+          $bytes = [System.IO.File]::ReadAllBytes($executable)
+          $peOffset = [System.BitConverter]::ToInt32($bytes, 0x3c)
+          $machine = [System.BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          $optionalHeader = $peOffset + 24
+          $magic = [System.BitConverter]::ToUInt16($bytes, $optionalHeader)
+          $majorSubsystem = [System.BitConverter]::ToUInt16($bytes, $optionalHeader + 48)
+          $minorSubsystem = [System.BitConverter]::ToUInt16($bytes, $optionalHeader + 50)
+
+          if ($machine -ne 0x14c -or $magic -ne 0x10b -or $majorSubsystem -ne 5 -or $minorSubsystem -ne 1) {
+            throw "C++/Rust executable is not x86 PE32 with an XP 5.01 subsystem."
+          }
+          Write-Host "Verified C++ executable linked with the Rust static library and XP compatibility libraries."
+
+      - name: Audit Newsboat Rust library for Windows x86 compilation
+        shell: pwsh
+        run: |
+          $gettextRoot = Join-Path $env:RUNNER_TEMP "gettext-stub"
+          New-Item -ItemType Directory -Force -Path $gettextRoot | Out-Null
+          $env:GETTEXT_DIR = $gettextRoot
+          $env:GETTEXT_STATIC = "1"
+          $stdoutPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-rust-check.stdout.log"
+          $stderrPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-rust-check.stderr.log"
+          $cargo = (Get-Command cargo.exe -ErrorAction Stop).Source
+          $process = Start-Process -FilePath $cargo -ArgumentList @("check", "--locked", "--target", "i686-pc-windows-msvc", "--package", "libnewsboat", "--lib") -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+          $checkExit = $process.ExitCode
+          $log = @()
+          if (Test-Path $stdoutPath) { $log += Get-Content $stdoutPath }
+          if (Test-Path $stderrPath) { $log += Get-Content $stderrPath }
+          $log | ForEach-Object { Write-Host $_ }
+
+          if ($checkExit -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Cargo check for libnewsboat on i686-pc-windows-msvc failed with exit code $checkExit."
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ""
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "First compiler errors:"
+            $ansi = [char]27
+            $plainLog = $log | ForEach-Object { [regex]::Replace([string]$_, "$ansi\[[0-9;]*m", "") }
+            $errors = $plainLog | Select-String -Pattern "^error(\[E\d+\])?:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
+            if ($errors) {
+              foreach ($errorLine in $errors) {
+                Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine"
+                $escaped = ([string]$errorLine).Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+                Write-Output "::warning title=Windows Rust porting audit::$escaped"
+              }
+            } else {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- No Rust diagnostic lines found; inspect the step log for build-script or dependency failures."
+              $tail = $log | Select-Object -Last 20
+              foreach ($line in $tail) {
+                $escaped = ([string]$line).Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+                Write-Output "::warning title=Windows Rust porting audit::$escaped"
+              }
+            }
+          } else {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat passes cargo check for i686-pc-windows-msvc."
+            Write-Output "::notice title=Windows Rust porting audit::libnewsboat passes cargo check for i686-pc-windows-msvc."
+          }
+          exit $checkExit
+
+      - name: Audit Newsboat Rust and CXX FFI library for Windows x86
+        shell: pwsh
+        run: |
+          $gettextRoot = Join-Path $env:RUNNER_TEMP "gettext-stub"
+          New-Item -ItemType Directory -Force -Path $gettextRoot | Out-Null
+          $env:GETTEXT_DIR = $gettextRoot
+          $env:GETTEXT_STATIC = "1"
+          $stdoutPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-ffi-check.stdout.log"
+          $stderrPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-ffi-check.stderr.log"
+          $cargo = (Get-Command cargo.exe -ErrorAction Stop).Source
+          $process = Start-Process -FilePath $cargo -ArgumentList @("check", "--locked", "--target", "i686-pc-windows-msvc", "--package", "libnewsboat-ffi", "--lib") -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+          $log = @()
+          if (Test-Path $stdoutPath) { $log += Get-Content $stdoutPath }
+          if (Test-Path $stderrPath) { $log += Get-Content $stderrPath }
+          $log | ForEach-Object { Write-Host $_ }
+
+          if ($process.ExitCode -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust/CXX FFI porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The libnewsboat-ffi check failed with exit code $($process.ExitCode)."
+            $ansi = [char]27
+            $plainLog = $log | ForEach-Object { [regex]::Replace([string]$_, "$ansi\[[0-9;]*m", "") }
+            $errors = $plainLog | Select-String -Pattern "^error(\[E\d+\])?:|^fatal error:" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
+            foreach ($errorLine in $errors) {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine"
+              $escaped = ([string]$errorLine).Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+              Write-Output "::warning title=Windows Rust/CXX FFI porting audit::$escaped"
+            }
+          } else {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Windows Rust/CXX FFI porting audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "libnewsboat-ffi passes cargo check for i686-pc-windows-msvc."
+            Write-Output "::notice title=Windows Rust/CXX FFI porting audit::libnewsboat-ffi passes cargo check for i686-pc-windows-msvc."
+          }
+          exit $process.ExitCode
+
+      - name: Audit production Newsboat static library link for Windows x86
+        shell: pwsh
+        run: |
+          $gettextRoot = Join-Path $env:RUNNER_TEMP "gettext-stub"
+          $gettextLib = Join-Path $gettextRoot "lib"
+          New-Item -ItemType Directory -Force -Path $gettextLib | Out-Null
+          $stubSource = "contrib/windows-xp-staticlib-probe/gettext_stub.c"
+          $stubObject = Join-Path $gettextRoot "gettext_stub.obj"
+          $stubLibrary = Join-Path $gettextLib "intl.lib"
+          & cl.exe /nologo /c /MT "/Fo$stubObject" $stubSource
+          if ($LASTEXITCODE -ne 0) { throw "Failed to compile the English-only gettext link shim." }
+          & lib.exe /nologo "/OUT:$stubLibrary" $stubObject
+          if ($LASTEXITCODE -ne 0) { throw "Failed to archive the gettext link shim." }
+          $env:GETTEXT_DIR = $gettextRoot
+          $env:GETTEXT_STATIC = "1"
+          $stdoutPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-staticlib.stdout.log"
+          $stderrPath = Join-Path $env:RUNNER_TEMP "newsboat-windows-staticlib.stderr.log"
+          $cargo = (Get-Command cargo.exe -ErrorAction Stop).Source
+          $process = Start-Process -FilePath $cargo -ArgumentList @("build", "--locked", "--release", "--target", "i686-pc-windows-msvc", "--package", "libnewsboat-ffi", "--lib") -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+          $log = @()
+          if (Test-Path $stdoutPath) { $log += Get-Content $stdoutPath }
+          if (Test-Path $stderrPath) { $log += Get-Content $stderrPath }
+          $log | ForEach-Object { Write-Host $_ }
+
+          if ($process.ExitCode -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Production Windows static-library link audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The release build of libnewsboat-ffi failed with exit code $($process.ExitCode)."
+            $ansi = [char]27
+            $plainLog = $log | ForEach-Object { [regex]::Replace([string]$_, "$ansi\[[0-9;]*m", "") }
+            $errors = $plainLog | Select-String -Pattern "^error(\[E\d+\])?:|^fatal error:|^LINK : fatal error" | ForEach-Object { $_.Line } | Select-Object -Unique -First 30
+            foreach ($errorLine in $errors) {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $errorLine"
+              $escaped = ([string]$errorLine).Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+              Write-Output "::warning title=Production Windows static-library audit::$escaped"
+            }
+          } else {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Production Windows static-library link audit"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "The release build of libnewsboat-ffi produced its Windows x86 static library."
+            Write-Output "::notice title=Production Windows static-library audit::The release build of libnewsboat-ffi produced its Windows x86 static library."
+          }
+          exit $process.ExitCode
+
+  mingw32-native-build:
+    name: Newsboat MinGW32 XP-compatible application build
+    runs-on: windows-2022
+    env:
+      CARGO_TARGET_I686_PC_WINDOWS_GNU_RUSTFLAGS: -C target-cpu=prescott -C target-feature=+crt-static
+      CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER: i686-w64-mingw32-g++
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/mingw32-xp
+      CXXFLAGS: -march=prescott -O2
+      CARGO_BUILD_TARGET: i686-pc-windows-gnu
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up the 32-bit MinGW toolchain and native dependencies
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          path-type: inherit
+          update: false
+          suppress-deprecation-warnings: msystem-mingw32
+
+      - name: Install the 32-bit MinGW dependencies
+        run: |
+          set +e
+          output="$(pacman -Sy --needed --noconfirm git make mingw-w64-i686-binutils mingw-w64-i686-crt mingw-w64-i686-gcc mingw-w64-i686-headers mingw-w64-i686-libgomp mingw-w64-i686-libstdc++ mingw-w64-i686-libwinpthread mingw-w64-i686-winpthreads mingw-w64-i686-curl mingw-w64-i686-gettext mingw-w64-i686-libiconv mingw-w64-i686-ncurses mingw-w64-i686-pkgconf mingw-w64-i686-sqlite3 unzip cmake ninja 2>&1)"
+          status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### MinGW32 dependency installation diagnostics'
+              printf '%s\n' "$output" | tail -n 60 | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=MinGW32 dependency install::$escaped"
+            done <<EOF
+          $output
+          EOF
+          fi
+          exit "$status"
+
+      - name: Install the 32-bit Windows Rust target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-gnu
+
+      - name: Add Cargo to the MSYS2 path
+        run: echo "$(cygpath -u "$CARGO_HOME")/bin" >> "$GITHUB_PATH"
+
+      - name: Build the Windows XP API compatibility shim
+        run: |
+          set +e
+          compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
+          mkdir -p "$compat_dir"
+          gcc -O2 -march=prescott -D_WIN32_WINNT=0x0501 -c \
+            contrib/windows-xp-mingw32/windows-xp-api-shim.c \
+            -o "$compat_dir/windows-xp-api-shim.o" 2> "$compat_dir/shim.log"
+          status=$?
+          if [ "$status" -eq 0 ] && [ -s "$compat_dir/shim.log" ]; then
+            grep -v '^contrib/.*warning:' "$compat_dir/shim.log" > "$compat_dir/shim-real-warnings.log" || true
+            cat "$compat_dir/shim-real-warnings.log"
+          elif [ "$status" -ne 0 ]; then
+            cat "$compat_dir/shim.log"
+            {
+              echo '### Windows XP API shim compilation diagnostics'
+              head -n 60 "$compat_dir/shim.log" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=Windows XP API shim compilation::$escaped"
+            done < <(head -n 25 "$compat_dir/shim.log")
+          fi
+          if [ "$status" -eq 0 ]; then
+            ar rcs "$compat_dir/libxpcompat.a" "$compat_dir/windows-xp-api-shim.o"
+            nm -g "$compat_dir/libxpcompat.a" | sed 's/^/  /'
+            shim_symbols=$(nm -g "$compat_dir/libxpcompat.a" | awk 'NF >= 2 { print $NF }' | sort -u | tr '\n' ' ')
+            echo "::notice title=Windows XP API shim symbols::${shim_symbols}"
+          fi
+          exit "$status"
+
+      - name: Build SQLite for Windows XP
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-sqlite.log"
+          (
+            set -e
+            deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+            sqlite_dir="$deps_dir/sqlite"
+            mkdir -p "$sqlite_dir"
+            curl -LsS -o "$sqlite_dir/amalgamation.zip" \
+              "https://www.sqlite.org/2024/sqlite-amalgamation-3450300.zip"
+            unzip -q -o "$sqlite_dir/amalgamation.zip" -d "$sqlite_dir"
+            source_dir=$(find "$sqlite_dir" -maxdepth 1 -type d -name 'sqlite-amalgamation-*' | head -n 1)
+            gcc -O2 -march=prescott -D_WIN32_WINNT=0x0501 \
+              -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION \
+              -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 \
+              -c "$source_dir/sqlite3.c" -o "$sqlite_dir/sqlite3.o"
+            ar rcs "$sqlite_dir/libsqlite3.a" "$sqlite_dir/sqlite3.o"
+            ranlib "$sqlite_dir/libsqlite3.a"
+            echo "SQLITE_STATIC_LIB=$(cygpath -w "$sqlite_dir/libsqlite3.a")" >> "$GITHUB_ENV"
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### SQLite build diagnostics'
+              tail -n 40 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=SQLite build diagnostics::$escaped"
+            done < <(tail -n 12 "$log_file")
+            exit "$status"
+          fi
+
+      - name: Build OpenSSL with the Windows XP API level
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-openssl.log"
+          (
+            set -e
+            deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+            openssl_prefix="$deps_dir/openssl-prefix"
+            openssl_source="$deps_dir/openssl-1.1.1w"
+            rm -rf "$openssl_source" "$openssl_prefix"
+            mkdir -p "$deps_dir"
+            # Schannel on XP SP3 stops at TLS 1.0, which the feeds we care about
+            # no longer speak, so libcurl gets OpenSSL instead.
+            curl -LsS -o "$deps_dir/openssl.tar.gz" \
+              "https://codeload.github.com/openssl/openssl/tar.gz/refs/tags/OpenSSL_1_1_1w"
+            tar -xzf "$deps_dir/openssl.tar.gz" -C "$deps_dir"
+            mv "$deps_dir/openssl-OpenSSL_1_1_1w" "$openssl_source"
+            # MSYS2's MINGW32 toolchain only ships the unprefixed binutils, so
+            # give OpenSSL the i686-w64-mingw32-ar it expects.
+            mkdir -p "$deps_dir/bin"
+            for tool in ar ranlib nm strip dlltool objcopy objdump windres ld as strings size; do
+              if [ -x "/mingw32/bin/$tool.exe" ]; then
+                ln -sf "/mingw32/bin/$tool.exe" "$deps_dir/bin/i686-w64-mingw32-$tool.exe"
+              fi
+            done
+            export PATH="$deps_dir/bin:$PATH"
+            cd "$openssl_source"
+            ./Configure mingw \
+              no-shared \
+              no-tests \
+              no-asm \
+              no-comp \
+              --prefix="$openssl_prefix" \
+              --openssldir="$openssl_prefix/ssl" \
+              --cross-compile-prefix=i686-w64-mingw32- \
+              -D_WIN32_WINNT=0x0501
+            make -j2 build_libs
+            make install_sw
+            ls -l "$openssl_prefix/lib" "$openssl_prefix/include/openssl/ssl.h"
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### OpenSSL build diagnostics'
+              tail -n 40 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=OpenSSL build diagnostics::$escaped"
+            done < <(tail -n 12 "$log_file")
+            exit "$status"
+          fi
+
+      - name: Build libcurl with OpenSSL TLS for Windows XP
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-curl.log"
+          (
+            set -e
+            deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+            curl_source="$deps_dir/curl-8.10.1"
+            curl_prefix="$deps_dir/curl-prefix"
+            rm -rf "$curl_source" "$curl_prefix"
+            mkdir -p "$deps_dir"
+            curl -LsS -o "$deps_dir/curl.tar.gz" \
+              "https://github.com/curl/curl/releases/download/curl-8_10_1/curl-8.10.1.tar.gz"
+            tar -xzf "$deps_dir/curl.tar.gz" -C "$deps_dir"
+            cd "$curl_source"
+            openssl_prefix="$deps_dir/openssl-prefix"
+            ca_bundle="$deps_dir/ca-bundle.crt"
+            if [ ! -f "$ca_bundle" ]; then
+              curl -LsS -o "$deps_dir/ca-bundle.tar.gz" \
+                "https://codeload.github.com/bagder/ca-bundle/tar.gz/refs/heads/master"
+              tar -xzf "$deps_dir/ca-bundle.tar.gz" -C "$deps_dir"
+              mv "$deps_dir/ca-bundle-master/ca-bundle.crt" "$ca_bundle"
+            fi
+            echo "::notice title=CA bundle::$ca_bundle certificates=$(grep -c 'BEGIN CERTIFICATE' "$ca_bundle")"
+            CFLAGS="-O2 -march=prescott -D_WIN32_WINNT=0x0501" \
+            CPPFLAGS="-I$openssl_prefix/include" \
+            LDFLAGS="-L$openssl_prefix/lib" \
+            LIBS="-lws2_32 -lcrypt32 -lgdi32 -ladvapi32 -luser32" ./configure \
+              --host=i686-w64-mingw32 \
+              --prefix="$curl_prefix" \
+              --enable-static \
+              --disable-shared \
+              --with-openssl="$openssl_prefix" \
+              --with-ca-embed="$ca_bundle" \
+              --without-libssh2 \
+              --without-nghttp2 \
+              --without-brotli \
+              --without-zstd \
+              --without-libidn2 \
+              --without-libpsl \
+              --disable-ldap \
+              --disable-ldaps \
+              --disable-manual \
+              --disable-docs
+            make -j2
+            make install
+            ls -l "$curl_prefix/lib" "$curl_prefix/include/curl" | head -n 40
+
+            # Record what the static libcurl can actually do.  "Unsupported
+            # protocol" on Windows XP means the TLS backend is missing, so this
+            # is the first thing to check when a user reports it.
+            protocols=$("$curl_prefix/bin/curl-config" --protocols | sort | tr '\n' ' ')
+            features=$("$curl_prefix/bin/curl-config" --features | sort | tr '\n' ' ')
+            handlers=$(nm -A "$curl_prefix/lib/libcurl.a" 2>/dev/null |
+              grep -o 'Curl_handler_[a-z0-9_]*' | sort -u | tr '\n' ' ')
+            echo "::notice title=libcurl capabilities::protocols=[${protocols}] features=[${features}] handlers=[${handlers}]"
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### libcurl build diagnostics'
+              tail -n 40 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=libcurl build diagnostics::$escaped"
+            done < <(tail -n 12 "$log_file")
+            exit "$status"
+          fi
+
+      - name: Build the XP curl probe
+        run: |
+          set +e
+          deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+          compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
+          curl_prefix="$deps_dir/curl-prefix"
+          curl_static=$(find "$curl_prefix" -name 'libcurl.a' 2>/dev/null | head -n 1)
+          shim_object="$compat_dir/windows-xp-api-shim.o"
+          openssl_prefix="$deps_dir/openssl-prefix"
+          output=$(i686-w64-mingw32-gcc -O2 -march=prescott -D_WIN32_WINNT=0x0501 \
+            -DCURL_STATICLIB -I"$curl_prefix/include" -I"$openssl_prefix/include" \
+            contrib/windows-xp-mingw32/xp-curlprobe.c \
+            -o xp-curlprobe.exe \
+            -L"$openssl_prefix/lib" \
+            "$shim_object" "$curl_static" \
+            -Wl,-Bstatic -lssl -lcrypto -lwinpthread -lz -Wl,-Bdynamic \
+            -lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll \
+            -luser32 -liphlpapi 2>&1)
+          status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g' | cut -c1-300)
+              echo "::error title=XP curl probe::$escaped"
+            done < <(printf '%s\n' "$output" | tail -n 10)
+          fi
+          exit "$status"
+
+      - name: Build the x86 libxml2 and json-c dependencies
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-dependencies.log"
+          (
+            set -e
+            deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+            mkdir -p "$deps_dir"
+            git clone --depth 1 --branch v2.14.6 https://github.com/GNOME/libxml2.git "$deps_dir/libxml2"
+            cmake -S "$deps_dir/libxml2" -B "$deps_dir/libxml2-build" -G Ninja \
+              -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe \
+              -DCMAKE_INSTALL_PREFIX=/mingw32 \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DLIBXML2_WITH_ICONV=ON \
+              -DLIBXML2_WITH_ZLIB=ON \
+              -DLIBXML2_WITH_LZMA=OFF \
+              -DLIBXML2_WITH_PYTHON=OFF \
+              -DLIBXML2_WITH_TESTS=OFF \
+              -DLIBXML2_WITH_MODULES=OFF \
+              -DLIBXML2_WITH_PROGRAMS=OFF
+            cmake --build "$deps_dir/libxml2-build" --parallel 2
+            cmake --install "$deps_dir/libxml2-build"
+
+            git clone --depth 1 --branch json-c-0.19-20260627 https://github.com/json-c/json-c.git "$deps_dir/json-c"
+            cmake -S "$deps_dir/json-c" -B "$deps_dir/json-c-build" -G Ninja \
+              -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe \
+              -DCMAKE_INSTALL_PREFIX=/mingw32 \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DBUILD_TESTING=OFF
+            cmake --build "$deps_dir/json-c-build" --parallel 2
+            cmake --install "$deps_dir/json-c-build"
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### MinGW32 dependency build diagnostics'
+              tail -n 60 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=MinGW32 dependency build::$escaped"
+            done < <(tail -n 20 "$log_file")
+          fi
+          exit "$status"
+
+      - name: Build STFL against the MinGW32 ncurses port
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/mingw32-stfl.log"
+          (
+            set -e
+            stfl_dir="$(cygpath -u "$RUNNER_TEMP")/stfl"
+            wcwidth_header="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/wcwidth.h"
+            wcwidth_source="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/wcwidth.c"
+            git clone --depth 1 https://github.com/newsboat/stfl.git "$stfl_dir"
+            stfl_defs="-DNCURSES_STATIC -DNCURSES_WIDECHAR -D_XOPEN_SOURCE=600 -D_XOPEN_SOURCE_EXTENDED=1"
+            CFLAGS="$stfl_defs -include $wcwidth_header" make -C "$stfl_dir" libstfl.a
+            gcc $stfl_defs -I/mingw32/include -c "$wcwidth_source" -o "$stfl_dir/wcwidth.o"
+            ar rcs "$stfl_dir/libstfl.a" "$stfl_dir/wcwidth.o"
+            ranlib "$stfl_dir/libstfl.a"
+            make -C "$stfl_dir" stfl.pc prefix=/mingw32
+            install -Dm644 "$stfl_dir/libstfl.a" /mingw32/lib/libstfl.a
+            install -Dm644 "$stfl_dir/stfl.h" /mingw32/include/stfl.h
+            install -Dm644 "$stfl_dir/stfl.pc" /mingw32/lib/pkgconfig/stfl.pc
+          ) 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### MinGW32 STFL build diagnostics'
+              tail -n 60 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=MinGW32 STFL build::$escaped"
+            done < <(tail -n 20 "$log_file")
+          fi
+          exit "$status"
+
+      - name: Configure the native Windows dependencies
+        run: |
+          set +e
+          output="$(bash config.sh 2>&1)"
+          status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then
+            {
+              echo '### MinGW32 dependency configuration diagnostics'
+              printf '%s\n' "$output" | tail -n 40 | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=MinGW32 dependency configuration::$escaped"
+            done <<EOF
+          $output
+          EOF
+          fi
+          exit "$status"
+
+      - name: Build the Newsboat and Podboat executables for Windows x86
+        run: |
+          set +e
+          set -o pipefail
+          log_file="$(cygpath -u "$RUNNER_TEMP")/newsboat-mingw32-build.log"
+          rust_lib_dir="$(cygpath -u "$CARGO_TARGET_DIR")/$CARGO_BUILD_TARGET/release"
+          compat_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-xp-compat"
+          deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+          sqlite_lib="$deps_dir/sqlite/libsqlite3.a"
+          curl_prefix="$deps_dir/curl-prefix"
+          curl_include="$curl_prefix/include"
+          openssl_prefix="$deps_dir/openssl-prefix"
+          openssl_include="$openssl_prefix/include"
+          curl_static=$(find "$curl_prefix" -name 'libcurl.a' 2>/dev/null | head -n 1)
+          echo "::notice title=libcurl static archive::${curl_static:-not found}"
+          ls -l "$sqlite_lib" "$curl_include/curl/curl.h" 2>&1 || true
+          if [ -z "$curl_static" ]; then
+            find "$deps_dir" -maxdepth 5 -name '*.a' | head -n 30
+            while IFS= read -r archive; do
+              echo "::error title=Available static archive::$archive"
+            done < <(find "$deps_dir" -maxdepth 5 -name '*.a' | head -n 20)
+            while IFS= read -r entry; do
+              echo "::error title=Curl build tree::$entry"
+            done < <(find "$curl_prefix" -maxdepth 3 | head -n 20)
+            echo "::error title=libcurl static archive::libcurl.a was not produced by the curl build"
+            exit 1
+          fi
+          printf 'DEFINES+=-DLIBXML_STATIC -DCURL_STATICLIB -DNCURSES_STATIC -DLIBINTL_STATIC -DLIBICONV_STATIC -I%s -I%s\n' "$curl_include" "$openssl_include" >> config.mk
+          shim_object="$compat_dir/windows-xp-api-shim.o"
+          vendor_libs="-Wl,--start-group $sqlite_lib"
+          vendor_libs="$vendor_libs -Wl,-Bstatic -lssl -lcrypto -lwinpthread -lncursesw -lintl -liconv -lz -lregex -ltre -lxml2 -ljson-c -lstfl -Wl,-Bdynamic -Wl,--end-group"
+          system_libs="-lws2_32 -lcrypt32 -lsecur32 -ladvapi32 -luserenv -lntdll -luser32 -liphlpapi -lgdi32"
+          # curl-sys bundles a copy of libcurl built without any TLS backend into
+          # libnewsboat.a.  Because -lnewsboat comes before our libcurl.a, that
+          # copy used to satisfy every curl symbol, and https requests failed
+          # with "Unsupported protocol".  Pulling our libcurl in first makes the
+          # TLS-enabled definitions the ones that win.
+          rust_libs="-Wl,--whole-archive $curl_static -Wl,--no-whole-archive -lboat -lnewsboat -lfilter -lrsspp"
+          make -j2 \
+            NEWSBOAT_LIBS="$shim_object $rust_libs $vendor_libs $system_libs" \
+            PODBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter $vendor_libs $system_libs" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -L$openssl_prefix/lib -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=\$@.map" \
+            newsboat podboat 2>&1 | tee "$log_file"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            bridge_dir="$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge/libnewsboat-ffi/src"
+            level_decl=$(grep -n -A 10 -B 2 -E 'enum class Level|enum Level' "$bridge_dir/logger.rs.h" 2>/dev/null | tr '\n' ' ')
+            echo "::warning title=Generated logger Level declaration::${level_decl:-header not found}"
+            macro_state=$(printf '#include <curl/curl.h>\n#include <ncurses.h>\n#include <stfl.h>\n#include "logger.h"\n#include "platform.h"\n' | g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -Irss -I"$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge" -I/mingw32/include -I/mingw32/include/libxml2 -I/mingw32/include/ncursesw -DNCURSES_WIDECHAR -dM -E -x c++ - 2>/dev/null | grep -E '^#define (DEBUG|DELETE)([[:space:]]|$)' | tr '\n' ' ')
+            echo "::warning title=Windows dependency macros after platform header::${macro_state:-no DEBUG/DELETE macro}"
+            preprocessed="$(cygpath -u "$RUNNER_TEMP")/utils-full.ii"
+            g++ -std=c++17 -Iinclude -Istfl -Ifilter -I. -Irss -I"$(cygpath -u "$CARGO_TARGET_DIR")/cxxbridge" -I/mingw32/include -I/mingw32/include/libxml2 -I/mingw32/include/ncursesw -DNCURSES_WIDECHAR -E src/utils.cpp > "$preprocessed" 2>/dev/null || true
+            level_decl=$(grep -n -m 1 -A 8 -B 2 -F 'enum class Level : ::std::uint8_t {' "$preprocessed" | tr '\n' ' ')
+            echo "::warning title=Preprocessed logger Level enum::${level_decl:-enum not found}"
+            enum_line=$(grep -n -m 1 -F 'enum class Level : ::std::uint8_t {' "$preprocessed" | cut -d: -f1)
+            if [ -n "$enum_line" ]; then
+              enum_scope=$(sed -n "$((enum_line > 80 ? enum_line - 80 : 1)),$((enum_line + 10))p" "$preprocessed" | grep -E '^namespace |^}[[:space:]]*// namespace|enum class Level|DEBUG =|ERROR =' | tail -n 30 | tr '\n' ' ')
+              echo "::warning title=Preprocessed logger enum namespace scope::$enum_scope"
+            fi
+            debug_call=$(grep -n -m 1 -B 2 -A 4 -F 'proxytype' "$preprocessed" | tail -n 7 | tr '\n' ' ')
+            echo "::warning title=Preprocessed proxy logger call::${debug_call:-call not found}"
+            {
+              echo '### MinGW32 Newsboat build diagnostics'
+              echo 'Compiler errors (first 80 matching lines):'
+              grep -n -E '(^|[[:space:]])(fatal )?error:|undefined reference|collect2:|make(\[[0-9]+\])?: \*\*\*' "$log_file" | head -n 80 | sed 's/^/- /' || true
+              echo 'Linker failure context:'
+              grep -n -B 30 -A 5 -E 'collect2[.]exe|ld[.]exe:|cannot find|undefined reference|multiple definition' "$log_file" | tail -n 100 | sed 's/^/- /' || true
+              echo 'Final build output:'
+              tail -n 30 "$log_file" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error title=MinGW32 compiler diagnostic::$escaped"
+            done < <(grep -n -E 'undefined reference|multiple definition|cannot find|(^|[[:space:]])error:' "$log_file" | sed 's#.*ld[.]exe: #ld.exe: #' | head -n 3)
+            undefined_symbols=$(grep -oE "undefined reference to .[^']+'" "$log_file" | sed "s/.*[\`']//; s/'$//" | sort -u | tr '\n' ' ')
+            missing_libraries=$(grep -oE 'cannot find -l[A-Za-z0-9_+-]+' "$log_file" | sort -u | tr '\n' ' ')
+            multiple_definitions=$(grep -oE "multiple definition of .[^']+'" "$log_file" | sort -u | tr '\n' ' ')
+            first_error=$(grep -m 1 -E 'undefined reference|cannot find|multiple definition' "$log_file" | sed 's#.*ld[.]exe: #ld.exe: #' | cut -c1-260)
+            echo "::error title=MinGW32 link summary::undefined=[${undefined_symbols:-none}] missing=[${missing_libraries:-none}] duplicate=[${multiple_definitions:-none}] first_error=[${first_error:-none}]"
+            linker_line=$(grep -n -m 1 -E 'collect2[.]exe|ld[.]exe:|undefined reference|multiple definition' "$log_file" | cut -d: -f1)
+            linker_context=
+            if [ -n "$linker_line" ]; then
+              linker_context=$(sed -n "$((linker_line > 12 ? linker_line - 12 : 1)),$((linker_line + 3))p" "$log_file" | tr '\n' ' ')
+            fi
+            escaped=$(printf '%s' "$linker_context" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+            echo "::error title=MinGW32 linker context::${escaped:-no linker context captured}"
+          fi
+          exit "$status"
+
+      - name: Check the import inventory against the XP allowlist
+        run: |
+          set +e
+          export LC_ALL=C
+          inventory="$(cygpath -u "$RUNNER_TEMP")/xp-import-inventory.txt"
+          allowlist="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/xp-imports.allowlist.txt"
+
+          python contrib/windows-xp-mingw32/pe-imports.py newsboat.exe podboat.exe > "$inventory"
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=XP import inventory::could not read the import tables"
+            cat "$inventory"
+            exit "$status"
+          fi
+          sort -u -o "$inventory" "$inventory"
+
+          # A blacklist of post-XP APIs only catches the names somebody already
+          # thought of -- if_nametoindex slipped through exactly that way.  The
+          # allowlist records every symbol the executables are known to import
+          # from a Windows DLL, so any new import (new toolchain, new crate, new
+          # dependency) fails the build until it is reviewed.
+          if [ ! -f "$allowlist" ]; then
+            echo "::warning title=XP import allowlist::contrib/windows-xp-mingw32/xp-imports.allowlist.txt is missing, skipping the check"
+          else
+            unknown=$(comm -23 "$inventory" <(sort -u "$allowlist"))
+            if [ -n "$unknown" ]; then
+              count=$(printf '%s\n' "$unknown" | wc -l)
+              echo "::error title=XP import allowlist::$count newly imported symbols are not in contrib/windows-xp-mingw32/xp-imports.allowlist.txt"
+              printf '%s\n' "$unknown" | head -n 60 | sed 's/^/  + /'
+              # The log is not always reachable from the outside, so put the
+              # names into annotations as well: they are what the allowlist
+              # needs next.
+              printf '%s\n' "$unknown" | awk '
+                { entry[NR] = $0 }
+                END {
+                  chunk = 24;
+                  n = 0;
+                  for (start = 1; start <= NR; start += chunk) {
+                    joined = "";
+                    finish = start + chunk - 1;
+                    if (finish > NR) finish = NR;
+                    for (i = start; i <= finish; i++) {
+                      joined = joined (joined == "" ? "" : " ") entry[i];
+                    }
+                    n++;
+                    printf "::error title=Missing from the allowlist %d::%s\n", n, joined;
+                  }
+                }'
+              echo "If they are all Windows XP APIs, add them to the allowlist; otherwise shim them in the compatibility layer."
+              exit 1
+            fi
+            echo "Import inventory matches the allowlist ($(wc -l < "$inventory") symbols)."
+          fi
+
+          # Publish the inventory in annotation-sized chunks so it can be
+          # reviewed (and used to regenerate the allowlist) without artifacts.
+          awk '{ entry[NR] = $0 }
+            END {
+              chunk = 100;
+              for (start = 1; start <= NR; start += chunk) {
+                joined = "";
+                finish = start + chunk - 1;
+                if (finish > NR) finish = NR;
+                for (i = start; i <= finish; i++) {
+                  joined = joined (joined == "" ? "" : " ") entry[i];
+                }
+                printf "::notice title=XP import inventory %d-%d::%s\n", start, finish, joined;
+              }
+            }' "$inventory"
+
+      - name: Record the TLS support compiled into the executables
+        run: |
+          set +e
+          # "Unsupported protocol" on XP is either a URL without a scheme or a
+          # missing TLS backend.  Compare the archive that was built with the
+          # binary that was linked: if the archive has a TLS backend and the
+          # binary does not, the link pulled in something else.
+          deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+          archive="$deps_dir/curl-prefix/lib/libcurl.a"
+          echo "::notice title=curl archive::members=$(ar t "$archive" 2>/dev/null | wc -l) schannel_members=$(ar t "$archive" 2>/dev/null | grep -ci schannel) schannel_symbols=$(nm "$archive" 2>/dev/null | grep -ci 'Curl_ssl_schannel') https_handler_symbols=$(nm "$archive" 2>/dev/null | grep -c 'Curl_handler_https')"
+          echo "::notice title=newsboat.exe symbols::count=$(nm newsboat.exe 2>/dev/null | wc -l) curl=$(nm newsboat.exe 2>/dev/null | grep -c 'Curl_') schannel=$(nm newsboat.exe 2>/dev/null | grep -ci schannel) https=$(nm newsboat.exe 2>/dev/null | grep -c 'Curl_handler_https')"
+          echo "::notice title=newsboat.exe strings::libcurl=$(grep -ac 'libcurl/8' newsboat.exe) schannel=$(grep -ac schannel newsboat.exe) openssl=$(grep -ac 'OpenSSL' newsboat.exe) resolve=$(grep -ac 'Could not resolve host' newsboat.exe)"
+          echo "::notice title=nm sample::$(nm newsboat.exe 2>&1 | head -n 3 | tr '\n' ' ')"
+          echo "::notice title=newsboat.exe file::$(ls -l newsboat.exe | awk '{print $5" bytes"}') md5=$(md5sum newsboat.exe | cut -d' ' -f1)"
+          tls_handlers=$(grep -ac 'Curl_handler_https' newsboat.exe)
+          tls_backend=$(grep -ac 'OpenSSL 1.1.1' newsboat.exe)
+          if [ "$tls_handlers" -eq 0 ] || [ "$tls_backend" -eq 0 ]; then
+            echo "::error title=libcurl in the binary::newsboat.exe carries no TLS ($tls_handlers handlers, $tls_backend OpenSSL markers); curl-sys probably won the link again"
+            exit 1
+          fi
+          echo "::notice title=exe curl symbols::$(nm newsboat.exe 2>/dev/null | grep -o 'Curl_[A-Za-z_0-9]*' | sort -u | head -n 18 | tr '\n' ' ')"
+          echo "::notice title=exe ssl symbols::ssl_ctx=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_CTX_new') ssl_lib=$(nm newsboat.exe 2>/dev/null | grep -c 'SSL_library_init') crypto=$(nm newsboat.exe 2>/dev/null | grep -c 'EVP_DigestInit')"
+          echo "::notice title=exe symbol kinds::defined_curl_handlers=$(nm newsboat.exe 2>/dev/null | grep -cE '^[0-9a-f]+ [TDRB] Curl_handler_') undefined_curl=$(nm newsboat.exe 2>/dev/null | grep -cE '^ +U (curl_|Curl_)')"
+          echo "::notice title=probe symbols::ssl_ctx=$(nm xp-curlprobe.exe 2>/dev/null | grep -c 'SSL_CTX_new') https_handler=$(nm xp-curlprobe.exe 2>/dev/null | grep -cE '^[0-9a-f]+ [TDRB] Curl_handler_https') openssl_strings=$(grep -ac 'OpenSSL' xp-curlprobe.exe)"
+          map_file=$(ls newsboat*.map 2>/dev/null | head -n 1)
+          if [ -n "$map_file" ]; then
+            echo "::notice title=link map::file=$map_file members=$(grep -o 'libcurl\.a([^)]*)' "$map_file" | sort -u | head -n 14 | tr '\n' ' ')"
+          else
+            echo "::notice title=link map::not written"
+          fi
+          true
+
+
+      - name: Verify the application executable is x86 PE with the XP subsystem
+        run: |
+          objdump -f newsboat.exe
+          objdump -p newsboat.exe | grep -E 'Subsystem|MajorSubsystemVersion|MinorSubsystemVersion'
+          objdump -p newsboat.exe | grep -q 'MajorSubsystemVersion[[:space:]]*5'
+          objdump -p newsboat.exe | grep -q 'MinorSubsystemVersion[[:space:]]*1'
+
+      - name: Stage the self-contained executables
+        run: |
+          set +e
+          workspace="$(cygpath -u "$GITHUB_WORKSPACE")"
+          dist_dir="$workspace/dist/newsboat-windows-xp-mingw32"
+          rm -rf "$workspace/dist"
+          mkdir -p "$dist_dir"
+          cp newsboat.exe podboat.exe "$dist_dir/"
+          if [ -f xp-curlprobe.exe ]; then
+            cp xp-curlprobe.exe "$dist_dir/"
+          fi
+          cp contrib/windows-xp-mingw32/portable/newsboat.cmd \
+             contrib/windows-xp-mingw32/portable/podboat.cmd "$dist_dir/"
+
+          # Everything except the Windows system DLLs is linked in statically, so
+          # anything else in the import table means the static link regressed.
+          system_dlls='^(kernel32|user32|advapi32|shell32|ole32|oleaut32|ws2_32|wsock32|ntdll|msvcrt|gdi32|userenv|secur32|crypt32|iphlpapi|comdlg32|comctl32|winmm|imm32|rpcrt4|shlwapi|version|wldap32|psapi|mswsock|dnsapi|normaliz|setupapi|uxtheme|mpr|netapi32|dbghelp|bcrypt|bcryptprimitives)\.dll$'
+          imported_dlls="$(for exe in newsboat.exe podboat.exe xp-curlprobe.exe; do
+            objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p'
+          done | sort -u)"
+          unexpected=0
+          while IFS= read -r dll; do
+            [ -n "$dll" ] || continue
+            if ! printf '%s\n' "$dll" | grep -qiE "$system_dlls"; then
+              echo "::error title=Unexpected runtime DLL::$dll is imported, so the build is not self-contained"
+              unexpected=$((unexpected + 1))
+            fi
+          done <<< "$imported_dlls"
+
+          printf '%s\n' \
+            'Newsboat for Windows x86 (experimental Windows XP build)' \
+            '=========================================================' \
+            '' \
+            'Unpack this directory anywhere and run newsboat.exe or podboat.exe.  The' \
+            'executables are self-contained: every dependency (SQLite, libcurl with the' \
+            'OpenSSL 1.1.1 TLS backend, ncursesw, STFL, libxml2, json-c, gettext,' \
+            'libiconv, zlib and the mingw-w64 runtime) is linked in statically, so there' \
+            'are no DLLs to copy alongside them.' \
+            '' \
+            '' \
+            'For a portable setup, double-click newsboat.cmd instead of newsboat.exe:' \
+            'it keeps urls, config, cache.db, queue and the history files in this same' \
+            'folder.  Put a plain text file called "urls" (no .txt suffix) next to it,' \
+            'one feed URL per line; "urls.txt" is accepted too.  newsboat.exe on its' \
+            'own uses the %HOME%\.newsboat folder instead.' \
+            'The only imports are Windows system DLLs that ship with Windows XP SP3:' \
+            ' KERNEL32, USER32, ADVAPI32, WS2_32, IPHLPAPI, USERENV, NTDLL and msvcrt.' \
+            'The Vista-era APIs the toolchain still references (GetTickCount64,' \
+            'condition variables, InitializeCriticalSectionEx and friends) are provided' \
+            'by the compatibility shim built from contrib/windows-xp-mingw32.' \
+            '' \
+            'TLS comes from a statically linked OpenSSL 1.1.1, so HTTPS on XP speaks' \
+            'TLS 1.0 up to TLS 1.2 instead of the TLS 1.0 that Schannel stops at.' \
+            'The Mozilla CA bundle is embedded in libcurl, so certificate checks no' \
+            'longer depend on the long out of date root store of Windows XP.' \
+            'If reloading a feed fails, the message comes straight from libcurl:' \
+            '  * "Unsupported protocol" means the URL does not start with http:// or' \
+            '    https://.  Browser copy-and-paste often yields feed://, rss:// or a' \
+            '    bare host name; none of those are protocols libcurl implements.' \
+            '  * "SSL connect error" / "SSL certificate problem" is the XP TLS 1.0' \
+            '    limit or the stale root store described above.' \
+            'To see what happened, run newsboat.exe -d C:\newsboat.log -l 6, press' \
+            'r to reload, quit, and look for the "parse_url" lines in the log.' \
+            '' \
+            'xp-curlprobe.exe is a diagnostic: on its own it prints the protocols,' \
+            'TLS backend and features compiled into this build, and given a URL it' \
+            'fetches it verbosely and reports the exact libcurl error:' \
+            '    xp-curlprobe.exe https://example.org/feed.xml' \
+            '' \
+            '' \
+            'This build is experimental and has not been validated on a real Windows XP' \
+            'installation.' \
+            > "$dist_dir/README-windows-xp.txt"
+
+          ls -l "$dist_dir"
+          staged=$(ls "$dist_dir" | tr '\n' ' ')
+          echo "::notice title=Staged Windows artifact::${staged}"
+
+          if [ "$unexpected" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Audit the Windows XP API surface of the application binaries
+        run: |
+          set +e
+          audit_file="$(cygpath -u "$RUNNER_TEMP")/xp-import-audit.txt"
+          post_xp_symbols='^(WaitOnAddress|WakeByAddress(All|Single)|GetTickCount64|InitializeCriticalSectionEx|InitializeConditionVariable|SleepConditionVariable(CS|SRWLockExclusive|SRWLockShared)|Wake(All)?ConditionVariable|InitializeSRWLock|AcquireSRWLock(Exclusive|Shared)|ReleaseSRWLock(Exclusive|Shared)|TryAcquireSRWLock(Exclusive|Shared)|InitOnce(BeginInitialize|Complete|ExecuteOnce)|Fls(Alloc|Free|GetValue|SetValue)|SetThreadStackGuarantee|GetSystemTimePreciseAsFileTime|GetFileInformationByHandleEx|SetFileInformationByHandle|CreateSymbolicLink[AW]|CreateFile2|CreateWaitableTimerEx[AW]|GetThreadId|SetThreadErrorMode|GetThreadErrorMode|QueryUnbiasedInterruptTime|EnumDynamicTimeZoneInformation|GetDynamicTimeZoneInformation|GetLocaleInfoEx|GetNumberFormatEx|GetCurrencyFormatEx|CompareStringEx|LCMapStringEx|LocaleNameToLCID|LCIDToLocaleName|GetUserDefaultLocaleName|EnumSystemLocalesEx|BCrypt[A-Za-z]*|PathCch[A-Za-z]*|SetThreadDescription|GetCurrentPackageId|if_nametoindex|if_indextoname|GetAdaptersAddresses|ConvertInterface[A-Za-z]*|GetIfEntry2|GetIpInterfaceEntry|SetIpInterfaceEntry|NotifyIpInterfaceChange|CancelMibChangeNotify2|GetBestInterfaceEx|GetIpForwardTable2|FreeMibTable|inet_pton|inet_ntop|GetAddrInfoEx[AW]?|SetAddrInfoEx[AW]?|ResolveIpNetEntry2|GetTcpTable2|GetUdpTable2|SetFileCompletionNotificationModes|GetFinalPathNameByHandle[AW]?|SetThreadIdealProcessorEx|GetActiveProcessorCount|GetSystemTimeAdjustmentPrecise|QueryThreadCycleTime|GetTimeZoneInformationForYear|CompareStringOrdinal|GetSystemDefaultLocaleName|GetUserPreferredUILanguages|(Initialize|Update|Delete)ProcThreadAttribute(List)?|IsThreadAFiber|GetProcessGroupAffinity|GetThreadGroupAffinity|GetHostNameW|(wcscpy|wcsncpy|mbstowcs|wcstombs|freopen|strcpy|strncpy|strcat|strncat|sprintf|vsprintf)_s)$'
+          post_xp_dlls='^(api-ms-win-|ext-ms-|kernelbase\.dll|ucrtbase\.dll|msvcp[0-9]+\.dll|vcruntime[0-9]+\.dll|dwmapi\.dll|bcrypt\.dll|bcryptprimitives\.dll)'
+          incompatible=0
+          : > "$audit_file"
+          for exe in newsboat.exe podboat.exe xp-curlprobe.exe; do
+            echo "### $exe" >> "$audit_file"
+            dlls=$(objdump -p "$exe" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' | sort -u)
+            symbols=$(objdump -p "$exe" | sed -n 's/^.*[[:space:]]\([A-Za-z_][A-Za-z0-9_@]*\)$/\1/p' | sed 's/@[0-9]*$//' | sort -u)
+            echo "Imported DLLs: $(printf '%s' "$dlls" | tr '\n' ' ')" >> "$audit_file"
+            bad_dlls=$(printf '%s\n' "$dlls" | grep -iE "$post_xp_dlls" || true)
+            bad_symbols=$(printf '%s\n' "$symbols" | grep -E "$post_xp_symbols" || true)
+            if [ -n "$bad_dlls" ]; then
+              incompatible=$((incompatible + 1))
+              echo "Missing on Windows XP (DLLs): $(printf '%s' "$bad_dlls" | tr '\n' ' ')" >> "$audit_file"
+              for bad_dll in $bad_dlls; do
+                imported_from_bad=$(objdump -p "$exe" | grep -A 12 -i -F "$bad_dll" | tr -s ' \t' ' ' | tr '\n' '|')
+                echo "Imports from $bad_dll: ${imported_from_bad:-unknown}" >> "$audit_file"
+              done
+            fi
+            if [ -n "$bad_symbols" ]; then
+              incompatible=$((incompatible + 1))
+              echo "Missing on Windows XP (symbols): $(printf '%s' "$bad_symbols" | tr '\n' ' ')" >> "$audit_file"
+            fi
+          done
+          runtime_dll_audit="$(cygpath -u "$RUNNER_TEMP")/xp-runtime-dll-audit.txt"
+          dist_dir="$(cygpath -u "$GITHUB_WORKSPACE")/dist/newsboat-windows-xp-mingw32"
+          : > "$runtime_dll_audit"
+          for dll_path in "$dist_dir"/*.dll; do
+            [ -e "$dll_path" ] || continue
+            dll=$(basename "$dll_path")
+            case "$dll" in
+              api-ms-win-*|ext-ms-*) continue ;;
+            esac
+            dll_symbols=$(objdump -p "$dll_path" | sed -n 's/^.*[[:space:]]\([A-Za-z_][A-Za-z0-9_@]*\)$/\1/p' | sed 's/@[0-9]*$//' | sort -u)
+            dll_imports=$(objdump -p "$dll_path" | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' | sort -u)
+            bad_dll_symbols=$(printf '%s\n' "$dll_symbols" | grep -E "$post_xp_symbols" | tr '\n' ' ' || true)
+            bad_dll_dependencies=$(printf '%s\n' "$dll_imports" | grep -iE "$post_xp_dlls" | tr '\n' ' ' || true)
+            if [ -n "$bad_dll_symbols$bad_dll_dependencies" ]; then
+              echo "$dll: ${bad_dll_symbols}${bad_dll_dependencies}" >> "$runtime_dll_audit"
+            fi
+          done
+          while IFS= read -r line; do
+            escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+            echo "::warning title=Windows XP runtime DLL audit::$escaped"
+          done < "$runtime_dll_audit"
+          if [ -s "$runtime_dll_audit" ]; then
+            {
+              echo '### Windows XP runtime DLL audit'
+              echo 'These DLLs still import post-XP APIs and must be replaced with XP-compatible builds before shipping:'
+              sed 's/^/- /' "$runtime_dll_audit"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cat "$audit_file"
+          dll_list=$(sed -n 's/^Imported DLLs: //p' "$audit_file" | tr -s ' ' | tr ' ' ',' | sed 's/,$//')
+          echo "::notice title=Windows XP import audit::system DLLs imported: ${dll_list:-none}"
+          {
+            echo '### Windows XP import audit'
+            sed 's/^/- /' "$audit_file"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do
+            case "$line" in
+              "Missing on Windows XP"*)
+                escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+                echo "::error title=Windows XP import audit::$escaped"
+                ;;
+              "Imports from "*)
+                escaped=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+                echo "::error title=Windows XP import audit::$escaped"
+                ;;
+            esac
+          done < "$audit_file"
+          if [ "$incompatible" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Preserve the experimental Windows build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newsboat-windows-xp-mingw32-experimental
+          path: dist/newsboat-windows-xp-mingw32
+          if-no-files-found: error
+          retention-days: 7

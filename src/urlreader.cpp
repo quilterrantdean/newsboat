@@ -45,7 +45,7 @@ void UrlReader::load_query_urls_from_file(Filepath file)
 	FileUrlReader file_url_reader(file);
 	const auto error_message = file_url_reader.reload();
 	if (error_message.has_value()) {
-		LOG(Level::DEBUG, "Reloading failed: %s", error_message.value().message);
+		LOG(Level::DEBUG_, "Reloading failed: %s", error_message.value().message);
 		// Ignore errors for now: https://github.com/newsboat/newsboat/issues/1273
 	}
 

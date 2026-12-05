@@ -4,7 +4,6 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
-#include <langinfo.h>
 #include <string>
 
 #include "config.h"
@@ -73,7 +72,7 @@ void FeedListFormAction::prepare()
 	}
 
 	if (do_redraw) {
-		LOG(Level::DEBUG, "FeedListFormAction::prepare: doing redraw");
+		LOG(Level::DEBUG_, "FeedListFormAction::prepare: doing redraw");
 		v.get_ctrl().update_feedlist();
 		set_pos();
 		do_redraw = false;
@@ -673,17 +672,17 @@ std::vector<KeyMapHintEntry> FeedListFormAction::get_keymap_hint() const
 bool FeedListFormAction::jump_to_previous_unread_feed(unsigned int& feedpos)
 {
 	const unsigned int curpos = list.get_position();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedListFormAction::jump_to_previous_unread_feed: searching for unread feed");
 
 	for (int i = curpos - 1; i >= 0; --i) {
 		const auto unread = visible_feeds[i].first->unread_item_count();
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedListFormAction::jump_to_previous_unread_feed: visible_feeds[%u] unread items: %u",
 			i,
 			unread);
 		if (unread > 0) {
-			LOG(Level::DEBUG, "FeedListFormAction::jump_to_previous_unread_feed: hit");
+			LOG(Level::DEBUG_, "FeedListFormAction::jump_to_previous_unread_feed: hit");
 			list.set_position(i);
 			feedpos = visible_feeds[i].second;
 			return true;
@@ -691,12 +690,12 @@ bool FeedListFormAction::jump_to_previous_unread_feed(unsigned int& feedpos)
 	}
 	for (int i = visible_feeds.size() - 1; i >= static_cast<int>(curpos); --i) {
 		const auto unread = visible_feeds[i].first->unread_item_count();
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedListFormAction::jump_to_previous_unread_feed: visible_feeds[%u] unread items: %u",
 			i,
 			unread);
 		if (unread > 0) {
-			LOG(Level::DEBUG, "FeedListFormAction::jump_to_previous_unread_feed: hit");
+			LOG(Level::DEBUG_, "FeedListFormAction::jump_to_previous_unread_feed: hit");
 			list.set_position(i);
 			feedpos = visible_feeds[i].second;
 			return true;
@@ -712,20 +711,20 @@ void FeedListFormAction::goto_feed(const std::string& str)
 	}
 
 	const unsigned int curpos = list.get_position();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedListFormAction::goto_feed: curpos = %u str = `%s'",
 		curpos,
 		str);
 	for (unsigned int i = curpos + 1; i < visible_feeds.size(); ++i) {
-		if (strcasestr(get_title(visible_feeds[i].first).c_str(),
-				str.c_str()) != nullptr) {
+		if (utils::contains_case_insensitive(
+			get_title(visible_feeds[i].first), str)) {
 			list.set_position(i);
 			return;
 		}
 	}
 	for (unsigned int i = 0; i <= curpos; ++i) {
-		if (strcasestr(get_title(visible_feeds[i].first).c_str(),
-				str.c_str()) != nullptr) {
+		if (utils::contains_case_insensitive(
+			get_title(visible_feeds[i].first), str)) {
 			list.set_position(i);
 			return;
 		}
@@ -753,17 +752,17 @@ bool FeedListFormAction::jump_to_random_unread_feed(unsigned int& feedpos)
 bool FeedListFormAction::jump_to_next_unread_feed(unsigned int& feedpos)
 {
 	const unsigned int curpos = list.get_position();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedListFormAction::jump_to_next_unread_feed: searching for unread feed");
 
 	for (unsigned int i = curpos + 1; i < visible_feeds.size(); ++i) {
 		const auto unread = visible_feeds[i].first->unread_item_count();
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedListFormAction::jump_to_next_unread_feed: visible_feeds[%u] unread items: %u",
 			i,
 			unread);
 		if (unread > 0) {
-			LOG(Level::DEBUG, "FeedListFormAction::jump_to_next_unread_feed: hit");
+			LOG(Level::DEBUG_, "FeedListFormAction::jump_to_next_unread_feed: hit");
 			list.set_position(i);
 			feedpos = visible_feeds[i].second;
 			return true;
@@ -771,12 +770,12 @@ bool FeedListFormAction::jump_to_next_unread_feed(unsigned int& feedpos)
 	}
 	for (unsigned int i = 0; i <= curpos && i < visible_feeds.size(); ++i) {
 		const auto unread = visible_feeds[i].first->unread_item_count();
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedListFormAction::jump_to_next_unread_feed: visible_feeds[%u] unread items: %u",
 			i,
 			unread);
 		if (unread > 0) {
-			LOG(Level::DEBUG, "FeedListFormAction::jump_to_next_unread_feed: hit");
+			LOG(Level::DEBUG_, "FeedListFormAction::jump_to_next_unread_feed: hit");
 			list.set_position(i);
 			feedpos = visible_feeds[i].second;
 			return true;
@@ -791,7 +790,7 @@ bool FeedListFormAction::jump_to_previous_feed(unsigned int& feedpos)
 
 	if (curpos > 0) {
 		unsigned int i = curpos - 1;
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedListFormAction::jump_to_previous_feed: "
 			"visible_feeds[%u]",
 			i);
@@ -808,7 +807,7 @@ bool FeedListFormAction::jump_to_next_feed(unsigned int& feedpos)
 
 	if ((curpos + 1) < visible_feeds.size()) {
 		unsigned int i = curpos + 1;
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedListFormAction::jump_to_next_feed: "
 			"visible_feeds[%u]",
 			i);
@@ -910,7 +909,7 @@ void FeedListFormAction::mark_pos_if_visible(unsigned int pos)
 	v.get_ctrl().update_visible_feeds();
 	for (const auto& feed : visible_feeds) {
 		if (feed.second == pos) {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"FeedListFormAction::mark_pos_if_visible: "
 				"match, "
 				"setting position to %u",
@@ -924,7 +923,7 @@ void FeedListFormAction::mark_pos_if_visible(unsigned int pos)
 	pos = v.get_ctrl().get_feedcontainer().get_pos_of_next_unread(pos);
 	for (const auto& feed : visible_feeds) {
 		if (feed.second == pos) {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"FeedListFormAction::mark_pos_if_visible: "
 				"match "
 				"in 2nd try, setting position to %u",
@@ -1001,7 +1000,7 @@ void FeedListFormAction::op_end_setfilter()
 void FeedListFormAction::op_start_search()
 {
 	std::string searchphrase = qna_responses[0];
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedListFormAction::op_start_search: starting search for "
 		"`%s'",
 		searchphrase);

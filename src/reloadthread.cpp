@@ -1,7 +1,8 @@
 #include "reloadthread.h"
 
 #include <cinttypes>
-#include <unistd.h>
+#include <chrono>
+#include <thread>
 
 #include "logger.h"
 
@@ -55,8 +56,8 @@ void ReloadThread::operator()()
 			seconds_to_wait =
 				oldtime + waittime_sec - time(nullptr);
 
-		while (seconds_to_wait > 0) {
-			seconds_to_wait = ::sleep(seconds_to_wait);
+		if (seconds_to_wait > 0) {
+			std::this_thread::sleep_for(std::chrono::seconds(seconds_to_wait));
 		}
 	}
 }

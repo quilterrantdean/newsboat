@@ -4,12 +4,23 @@
 #include <optional>
 #include <string>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <sys/types.h>
+#endif
 
 #include "filepath.h"
 
 namespace newsboat {
 
 namespace file_system {
+
+#ifdef _WIN32
+using UserId = unsigned long;
+using GroupId = unsigned long;
+#else
+using UserId = uid_t;
+using GroupId = gid_t;
+#endif
 
 enum class FileType {
 	Unknown,
@@ -41,11 +52,11 @@ struct FileSystemEntry {
 
 /// The name of the user with a given UID, padded on the right to the width of
 /// 8 characters. If the name is unknown, returns 8 question marks.
-std::string get_user_padded(uid_t uid);
+std::string get_user_padded(UserId uid);
 
 /// The name of the group with a given GID, padded on the right to the width of
 /// 8 characters. If the name is unknown, returns 8 question marks.
-std::string get_group_padded(gid_t gid);
+std::string get_group_padded(GroupId gid);
 
 /// Convert permissions into an rwxrwxrwx-style string.
 std::string permissions_string(mode_t mode);

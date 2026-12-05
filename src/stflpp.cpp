@@ -1,12 +1,12 @@
 #include "stflpp.h"
 
 #include <cerrno>
-#include <langinfo.h>
 #include <mutex>
 #include <ncurses.h>
 
 #include "exception.h"
 #include "logger.h"
+#include "platform.h"
 #include "utils.h"
 
 namespace newsboat {
@@ -23,7 +23,7 @@ Stfl::Form::Form(const std::string& text)
 	: f(0)
 {
 	ipool = stfl_ipool_create(
-			utils::translit(nl_langinfo(CODESET), "WCHAR_T").c_str());
+			utils::translit(locale_codeset(), "WCHAR_T").c_str());
 	if (!ipool) {
 		throw Exception(errno);
 	}
@@ -112,7 +112,7 @@ Event Stfl::Form::wait_for_event(int timeout)
 
 	wint_t wch{};
 	const auto rc = wget_wch(stdscr, &wch);
-	LOG(Level::DEBUG, "wait_for_event: wget_wch: rc: %d, wch: %u", rc, wch);
+	LOG(Level::DEBUG_, "wait_for_event: wget_wch: rc: %d, wch: %u", rc, wch);
 	Event event;
 	if (rc == ERR) {
 		event = {"TIMEOUT", std::nullopt};
@@ -126,7 +126,7 @@ Event Stfl::Form::wait_for_event(int timeout)
 		}
 		event = {key_to_string(wch), printableCharacter};
 	}
-	LOG(Level::DEBUG, "wait_for_event: event: %s (printable character: %s)", event.name,
+	LOG(Level::DEBUG_, "wait_for_event: event: %s (printable character: %s)", event.name,
 		event.printableCharacter.has_value() ? "yes" : "no");
 	return event;
 }
@@ -166,7 +166,7 @@ std::string Stfl::Form::get_focus()
 void Stfl::Form::set_focus(const std::string& name)
 {
 	stfl_set_focus(f, stfl_ipool_towc(ipool, name.c_str()));
-	LOG(Level::DEBUG, "Stfl::Form::set_focus: %s", name);
+	LOG(Level::DEBUG_, "Stfl::Form::set_focus: %s", name);
 }
 
 void Stfl::Form::modify(const std::string& name,
@@ -192,7 +192,7 @@ std::string Stfl::quote(const std::string& text)
 {
 	std::lock_guard<std::mutex> lock(quote_mtx);
 	stfl_ipool* ipool = stfl_ipool_create(
-			utils::translit(nl_langinfo(CODESET), "WCHAR_T").c_str());
+			utils::translit(locale_codeset(), "WCHAR_T").c_str());
 	std::string retval = stfl_ipool_fromwc(
 			ipool, stfl_quote(stfl_ipool_towc(ipool, text.c_str())));
 	stfl_ipool_destroy(ipool);

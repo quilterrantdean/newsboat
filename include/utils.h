@@ -30,11 +30,12 @@ enum class HTTPMethod {
 	GET = 0,
 	POST,
 	PUT,
-	DELETE
+	DELETE_
 };
 
 std::string strip_comments(const std::string& line);
 bool contains_control_characters(std::string_view str);
+bool contains_case_insensitive(std::string_view text, std::string_view needle);
 std::string replace_control_characters(std::string_view str,
 	char replacement = '_');
 std::vector<std::string> tokenize(const std::string& str,

@@ -5,13 +5,15 @@
 #include <getopt.h>
 #include <iostream>
 #include <optional>
-#include <pwd.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <memory>
 #include <thread>
+#ifndef _WIN32
+#include <pwd.h>
 #include <unistd.h>
+#endif
 
 #include "config.h"
 #include "configcontainer.h"
@@ -29,7 +31,7 @@ using namespace newsboat;
 
 static void ctrl_c_action(int sig)
 {
-	LOG(Level::DEBUG, "caugh signal %d", sig);
+	LOG(Level::DEBUG_, "caugh signal %d", sig);
 	Stfl::reset();
 	::exit(EXIT_FAILURE);
 }
@@ -114,10 +116,19 @@ PbController::PbController()
 	, lock_file("pb-lock.pid"_path)
 	, keys(KM_PODBOAT)
 {
-	char* cfgdir;
-	if (!(cfgdir = ::getenv("HOME"))) {
+	const char* cfgdir = nullptr;
+#ifdef _WIN32
+	cfgdir = ::getenv("USERPROFILE");
+	if (cfgdir == nullptr) {
+		std::cout << _("Fatal error: couldn't determine home directory!") << std::endl;
+		std::cout << _("Please set the USERPROFILE environment variable.") << std::endl;
+		::exit(EXIT_FAILURE);
+	}
+#else
+	cfgdir = ::getenv("HOME");
+	if (cfgdir == nullptr) {
 		struct passwd* spw = ::getpwuid(::getuid());
-		if (spw) {
+		if (spw != nullptr) {
 			cfgdir = spw->pw_dir;
 		} else {
 			std::cout << _("Fatal error: couldn't determine home directory!")
@@ -129,6 +140,7 @@ PbController::PbController()
 			::exit(EXIT_FAILURE);
 		}
 	}
+#endif
 	config_dir = Filepath::from_locale_string(cfgdir);
 
 	if (setup_dirs_xdg(config_dir)) {
@@ -138,7 +150,11 @@ PbController::PbController()
 	config_dir.push(NEWSBOAT_CONFIG_SUBDIR);
 
 	// create configuration directory if it doesn't exist
+#ifdef _WIN32
+	int ret = utils::mkdir_parents(config_dir, 0700);
+#else
 	int ret = ::mkdir(config_dir.to_locale_string().c_str(), 0700);
+#endif
 	if (ret && errno != EEXIST) {
 		std::cerr << strprintf::fmt(
 				_("Fatal error: couldn't create "
@@ -200,7 +216,7 @@ void PbController::initialize(int argc, char* argv[])
 			break;
 		case 'l': {
 			log_level = static_cast<Level>(atoi(optarg));
-			if (log_level < Level::USERERROR || log_level > Level::DEBUG) {
+			if (log_level < Level::USERERROR || log_level > Level::DEBUG_) {
 				std::cerr << strprintf::fmt(_("%s: %d: invalid loglevel value"),
 						argv[0],
 						static_cast<int>(log_level.value()))

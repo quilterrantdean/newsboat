@@ -166,10 +166,10 @@ void render_html(
 		const std::string renderer_locale_string = renderer.to_locale_string();
 		argv[2] = renderer_locale_string.c_str();
 		argv[3] = nullptr;
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"item_renderer::render_html: source = %s",
 			source);
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"item_renderer::render_html: html-renderer = %s",
 			argv[2]);
 

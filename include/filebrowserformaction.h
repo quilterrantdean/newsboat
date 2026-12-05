@@ -3,7 +3,6 @@
 
 #include <optional>
 #include <sys/stat.h>
-#include <grp.h>
 
 #include "configcontainer.h"
 #include "file_system.h"

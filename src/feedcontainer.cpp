@@ -166,7 +166,7 @@ void FeedContainer::mark_all_feed_items_read(std::shared_ptr<RssFeed> feed)
 	std::vector<std::shared_ptr<RssItem>>& items = feed->items();
 	if (items.size() > 0) {
 		bool notify = items[0]->feedurl() != feed->rssurl();
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedContainer::mark_all_read: notify = %s",
 			notify ? "yes" : "no");
 		for (const auto& item : items) {
@@ -249,7 +249,7 @@ std::shared_ptr<RssFeed> FeedContainer::get_feed_by_url(
 			return feed;
 		}
 	}
-	LOG(Level::ERROR,
+	LOG(Level::ERROR_,
 		"FeedContainer:get_feed_by_url failed for %s",
 		feedurl);
 	return std::shared_ptr<RssFeed>();

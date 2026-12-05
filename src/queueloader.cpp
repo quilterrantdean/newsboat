@@ -3,10 +3,9 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <libgen.h>
-#include <unistd.h>
 
 #include "config.h"
 #include "configcontainer.h"
@@ -72,14 +71,14 @@ std::optional<QueueLoader::CategorizedDownloads> QueueLoader::categorize_downloa
 		case DlStatus::READY:
 		case DlStatus::PLAYED:
 		case DlStatus::RENAME_FAILED:
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"QueueLoader::reload: storing %s to new vector",
 				dl.url());
 			keep_entry = true;
 			break;
 		case DlStatus::FINISHED:
 			if (!also_remove_finished) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"QueueLoader::reload: storing %s to new vector",
 					dl.url());
 				keep_entry = true;
@@ -87,7 +86,7 @@ std::optional<QueueLoader::CategorizedDownloads> QueueLoader::categorize_downloa
 			break;
 		case DlStatus::DELETED:
 			if (!also_remove_deleted) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"QueueLoader::reload: storing %s to new vector",
 					dl.url());
 				keep_entry = true;
@@ -157,7 +156,7 @@ void QueueLoader::update_from_queue_file(CategorizedDownloads& downloads) const
 			continue;
 		}
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"QueueLoader::reload: loaded `%s' from queue file",
 			line);
 
@@ -285,7 +284,7 @@ const
 		LOG(Level::INFO, "Deleting file %s", filename);
 		if (std::remove(filename.to_locale_string().c_str()) != 0) {
 			if (errno != ENOENT) {
-				LOG(Level::ERROR,
+				LOG(Level::ERROR_,
 					"Failed to delete file %s, error code: %d (%s)",
 					filename, errno, strerror(errno));
 			}
@@ -297,10 +296,8 @@ newsboat::Filepath QueueLoader::get_filename(const std::string& str) const
 {
 	auto fn = cfg.get_configvalue_as_filepath("download-path");
 
-	char buf[1024];
-	snprintf(buf, sizeof(buf), "%s", str.c_str());
-	char* base = basename(buf);
-	if (!base || strlen(base) == 0) {
+	const std::string base = std::filesystem::path(str).filename().string();
+	if (base.empty()) {
 		time_t t = time(nullptr);
 		const auto filename = utils::mt_strf_localtime("%Y-%b-%d-%H%M%S.unknown", t);
 		fn.push(Filepath::from_locale_string(filename));

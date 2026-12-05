@@ -40,10 +40,10 @@ std::optional<utils::ReadTextFileError> OldReaderUrlReader::reload()
 
 	std::vector<TaggedFeedUrl> feedurls = api.get_subscribed_urls();
 	for (const auto& url : feedurls) {
-		LOG(Level::DEBUG, "added %s to URL list", url.first);
+		LOG(Level::DEBUG_, "added %s to URL list", url.first);
 		feed_urls.emplace_back(FeedUrl{url.first, FeedOrigin{}, url.second});
 		for (const auto& tag : url.second) {
-			LOG(Level::DEBUG, "%s: added tag %s", url.first, tag);
+			LOG(Level::DEBUG_, "%s: added tag %s", url.first, tag);
 		}
 	}
 

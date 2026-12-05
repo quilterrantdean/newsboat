@@ -93,7 +93,7 @@ void FormAction::edit_urls(const std::vector<std::string>& args,
 		fmt.register_fmt('L', std::to_string(line_number));
 		const auto cmdline = fmt.do_format(args[0]);
 
-		LOG(Level::DEBUG, "edit urls command: %s", cmdline);
+		LOG(Level::DEBUG_, "edit urls command: %s", cmdline);
 		v.get_ctrl().edit_urls_file(cmdline);
 		break;
 	}
@@ -148,7 +148,7 @@ bool FormAction::process_op(Operation op,
 {
 	switch (op) {
 	case OP_REDRAW:
-		LOG(Level::DEBUG, "FormAction::process_op: redrawing screen");
+		LOG(Level::DEBUG_, "FormAction::process_op: redrawing screen");
 		Stfl::reset();
 		break;
 	case OP_CMDLINE:
@@ -211,17 +211,17 @@ bool FormAction::process_op(Operation op,
 std::vector<std::string> FormAction::get_suggestions(
 	const std::string& fragment)
 {
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FormAction::get_suggestions: fragment = %s",
 		fragment);
 	std::vector<std::string> result;
 	// first check all formaction command suggestions
 	for (const auto& cmd : valid_cmds) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FormAction::get_suggestions: extracted part: %s",
 			cmd.substr(0, fragment.length()));
 		if (cmd.substr(0, fragment.length()) == fragment) {
-			LOG(Level::DEBUG, "...and it matches.");
+			LOG(Level::DEBUG_, "...and it matches.");
 			result.push_back(cmd);
 		}
 	}
@@ -250,7 +250,7 @@ std::vector<std::string> FormAction::get_suggestions(
 								variable_fragment
 								.length());
 						result.push_back(line);
-						LOG(Level::DEBUG,
+						LOG(Level::DEBUG_,
 							"FormAction::get_"
 							"suggestions: "
 							"suggested %s",
@@ -273,7 +273,7 @@ std::vector<std::string> FormAction::get_suggestions(
 			}
 		}
 	}
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FormAction::get_suggestions: %" PRIu64 " suggestions",
 		static_cast<uint64_t>(result.size()));
 	return result;
@@ -524,7 +524,7 @@ void FormAction::finish_qna_question()
 
 void FormAction::cancel_qna()
 {
-	LOG(Level::DEBUG, "FormAction::cancel_qna");
+	LOG(Level::DEBUG_, "FormAction::cancel_qna");
 
 	qna_prompt_line.hide();
 	qna_input.hide();
@@ -568,7 +568,7 @@ void FormAction::clear_eol()
 	val.erase(pos, val.length());
 	qna_input.set_value(val);
 	qna_input.set_position(val.length());
-	LOG(Level::DEBUG, "View::clear_eol: cleared to end of line");
+	LOG(Level::DEBUG_, "View::clear_eol: cleared to end of line");
 }
 
 void FormAction::delete_word()
@@ -576,7 +576,7 @@ void FormAction::delete_word()
 	std::string::size_type curpos = qna_input.get_position();
 	std::string val = qna_input.get_value();
 	std::string::size_type firstpos = curpos;
-	LOG(Level::DEBUG, "View::delete_word: before val = %s", val);
+	LOG(Level::DEBUG_, "View::delete_word: before val = %s", val);
 	if (firstpos >= val.length() || ::isspace(val[firstpos])) {
 		if (firstpos != 0 && firstpos >= val.length()) {
 			firstpos = val.length() - 1;
@@ -592,7 +592,7 @@ void FormAction::delete_word()
 		firstpos++;
 	}
 	val.erase(firstpos, curpos - firstpos);
-	LOG(Level::DEBUG, "View::delete_word: after val = %s", val);
+	LOG(Level::DEBUG_, "View::delete_word: after val = %s", val);
 	qna_input.set_value(val);
 	qna_input.set_position(firstpos);
 }
@@ -609,7 +609,7 @@ void FormAction::handle_cmdline_completion()
 	std::string suggestion;
 	switch (suggestions.size()) {
 	case 0:
-		LOG(Level::DEBUG, "FormAction::handle_cmdline_completion: found no suggestion for `%s'",
+		LOG(Level::DEBUG_, "FormAction::handle_cmdline_completion: found no suggestion for `%s'",
 			fragment);
 		// direct call to ncurses - we beep to signal that there is no suggestion available, just like vim
 		::beep();
@@ -679,7 +679,7 @@ void FormAction::finished_qna(QnaFinishAction op)
 		} else {
 			v.get_statusline().show_message(
 				_s("Error while saving bookmark: ") + retval);
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"FormAction::finished_qna: error while saving "
 				"bookmark, retval = `%s'",
 				retval);
@@ -690,7 +690,7 @@ void FormAction::finished_qna(QnaFinishAction op)
 		f.set_focus(main_widget());
 		std::string cmdline = qna_responses[0];
 		FormAction::cmdlinehistory.add_line(cmdline);
-		LOG(Level::DEBUG, "FormAction: commandline = `%s'", cmdline);
+		LOG(Level::DEBUG_, "FormAction: commandline = `%s'", cmdline);
 		this->handle_cmdline(cmdline);
 	}
 	break;
@@ -708,7 +708,7 @@ void FormAction::start_bookmark_qna(const std::string& default_title,
 	const std::string& default_url,
 	const std::string& default_feed_title)
 {
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FormAction::start_bookmark_qna: starting bookmark Q&A... "
 		"default_title = %s default_url = %s "
 		"default_feed_title = %s",
@@ -752,7 +752,7 @@ void FormAction::start_bookmark_qna(const std::string& default_title,
 				v.get_statusline().show_message(
 					_s("Error while saving bookmark: ") +
 					retval);
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"FormAction::finished_qna: error while "
 					"saving bookmark, retval = `%s'",
 					retval);
@@ -863,7 +863,7 @@ std::string FormAction::bookmark(const std::string& url,
 				utils::replace_all(description, "'", "%27"),
 				utils::replace_all(feed_title, "'", "%27"));
 
-		LOG(Level::DEBUG, "FormAction::bookmark: cmd = %s", cmdline);
+		LOG(Level::DEBUG_, "FormAction::bookmark: cmd = %s", cmdline);
 
 		if (is_interactive) {
 			v.push_empty_formaction();

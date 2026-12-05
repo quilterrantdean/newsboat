@@ -96,7 +96,7 @@ std::vector<TaggedFeedUrl> MinifluxApi::get_subscribed_urls()
 
 	const json feed_list = run_op("/v1/feeds", json());
 	if (feed_list.is_null()) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"MinifluxApi::get_subscribed_urls: Failed to "
 			"retrieve feedlist");
 		return feeds;
@@ -138,7 +138,7 @@ bool MinifluxApi::mark_article_read(const std::string& guid, bool read)
 	// for it.
 	std::thread t{[=]()
 	{
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"MinifluxApi::mark_article_read: inside thread, marking "
 			"article as read...");
 
@@ -228,12 +228,12 @@ rsspp::Feed MinifluxApi::fetch_feed(const std::string& id, CurlHandle& cached_ha
 
 	const json entries = content["entries"];
 	if (!entries.is_array()) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"MinifluxApi::fetch_feed: items is not an array");
 		return feed;
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"MinifluxApi::fetch_feed: %" PRIu64 " items",
 		static_cast<uint64_t>(entries.size()));
 	try {
@@ -282,7 +282,7 @@ rsspp::Feed MinifluxApi::fetch_feed(const std::string& id, CurlHandle& cached_ha
 			feed.items.push_back(item);
 		}
 	} catch (json::exception& e) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"Exception occurred while parsing feeed: ",
 			e.what());
 	}
@@ -343,7 +343,7 @@ json MinifluxApi::run_op(const std::string& path,
 		curl_slist_free_all(headers);
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"MinifluxApi::run_op(%s %s,...): body=%s reply = %s",
 		utils::http_method_str(method),
 		path,
@@ -355,7 +355,7 @@ json MinifluxApi::run_op(const std::string& path,
 		try {
 			content = json::parse(result);
 		} catch (json::parse_error& e) {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"MinifluxApi::run_op: reply failed to parse: %s",
 				result);
 			content = json(nullptr);

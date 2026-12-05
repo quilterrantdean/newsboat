@@ -75,7 +75,7 @@ void PbView::run(bool auto_download, bool wrap_scroll)
 
 			title_line_dllist_form.set_text(title);
 
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"PbView::run: updating view... "
 				"downloads().size() "
 				"= %" PRIu64,

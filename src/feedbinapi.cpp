@@ -71,14 +71,14 @@ std::vector<TaggedFeedUrl> FeedbinApi::get_subscribed_urls()
 
 	const json taggings = run_op(FEEDBIN_TAGGINGS_PATH, json());
 	if (taggings.is_null()) {
-		LOG(Level::ERROR, "FeedbinApi::get_subscribed_urls: Failed to "
+		LOG(Level::ERROR_, "FeedbinApi::get_subscribed_urls: Failed to "
 			"retrieve taggings");
 		return feeds;
 	}
 
 	const json feed_list = run_op(FEEDBIN_SUBSCRIPTIONS_PATH, json());
 	if (feed_list.is_null()) {
-		LOG(Level::ERROR, "FeedbinApi::get_subscribed_urls: Failed to "
+		LOG(Level::ERROR_, "FeedbinApi::get_subscribed_urls: Failed to "
 			"retrieve feedlist");
 		return feeds;
 	}
@@ -107,7 +107,7 @@ bool FeedbinApi::mark_entries_read(const std::vector<std::string>& ids,
 {
 	CurlHandle handle;
 	long response_code = 0;
-	HTTPMethod method = read ? HTTPMethod::DELETE : HTTPMethod::POST;
+	HTTPMethod method = read ? HTTPMethod::DELETE_ : HTTPMethod::POST;
 	json body;
 	body["unread_entries"] = ids;
 	run_op(FEEDBIN_UNREAD_ENTRIES_PATH, body, handle, method);
@@ -123,7 +123,7 @@ bool FeedbinApi::mark_all_read(const std::string& combined_feed_url)
 	if (pound != std::string::npos) {
 		feed_id = combined_feed_url.substr(pound + 1);
 	} else {
-		LOG(Level::ERROR, "FeedbinApi::mark_all_read: Failed to "
+		LOG(Level::ERROR_, "FeedbinApi::mark_all_read: Failed to "
 			"get feed ID from URL: %s", combined_feed_url);
 		return false;
 	}
@@ -156,7 +156,7 @@ rsspp::Feed FeedbinApi::fetch_feed(const std::string& id,
 
 	const json unread_entry_ids = run_op(FEEDBIN_UNREAD_ENTRIES_PATH, json());
 	if (!unread_entry_ids.is_array()) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"FeedbinApi::fetch_feed: unread_entry_ids is not an array");
 		return feed;
 	}
@@ -170,7 +170,7 @@ rsspp::Feed FeedbinApi::fetch_feed(const std::string& id,
 
 	const json entries = run_op(query, json(), cached_handle, HTTPMethod::GET);
 	if (!entries.is_array()) {
-		LOG(Level::ERROR, "FeedbinApi::fetch_feed: entries is not an array");
+		LOG(Level::ERROR_, "FeedbinApi::fetch_feed: entries is not an array");
 		return feed;
 	}
 
@@ -210,7 +210,7 @@ rsspp::Feed FeedbinApi::fetch_feed(const std::string& id,
 			feed.items.push_back(item);
 		}
 	} catch (json::exception& e) {
-		LOG(Level::ERROR, "Exception occurred while parsing feed: ", e.what());
+		LOG(Level::ERROR_, "Exception occurred while parsing feed: ", e.what());
 	}
 
 	std::sort(feed.items.begin(), feed.items.end(),
@@ -252,7 +252,7 @@ bool FeedbinApi::star_article(const std::string& article_id, bool star)
 
 	CurlHandle handle;
 
-	HTTPMethod method = star ? HTTPMethod::POST : HTTPMethod::DELETE;
+	HTTPMethod method = star ? HTTPMethod::POST : HTTPMethod::DELETE_;
 
 	run_op(FEEDBIN_STARRED_ENTRIES_PATH, body, handle, method);
 
@@ -274,7 +274,7 @@ json FeedbinApi::run_op(const std::string& path, const json& args,
 	const HTTPMethod method /* = GET */)
 {
 	curl_slist* headers = nullptr;
-	if (method == HTTPMethod::POST || method == HTTPMethod::DELETE) {
+	if (method == HTTPMethod::POST || method == HTTPMethod::DELETE_) {
 		headers = curl_slist_append(headers, "Content-Type: application/json");
 		curl_easy_setopt(easyhandle.ptr(), CURLOPT_HTTPHEADER, headers);
 	}
@@ -309,7 +309,7 @@ json FeedbinApi::run_op(const std::string& path, const json& args,
 		try {
 			content = json::parse(result);
 		} catch (json::parse_error& e) {
-			LOG(Level::ERROR, "Feedbin::run_op: reply failed to parse: %s", result);
+			LOG(Level::ERROR_, "Feedbin::run_op: reply failed to parse: %s", result);
 			content = json(nullptr);
 		}
 	}

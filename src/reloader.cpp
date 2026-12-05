@@ -39,7 +39,7 @@ void Reloader::start_reload_all_thread(const std::vector<unsigned int>& indexes)
 {
 	LOG(Level::INFO, "starting reload all thread");
 	std::thread t([=]() {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Reloader::start_reload_all_thread: inside thread, reloading all "
 			"feeds...");
 		if (trylock_reload_mutex()) {
@@ -57,10 +57,10 @@ void Reloader::start_reload_all_thread(const std::vector<unsigned int>& indexes)
 bool Reloader::trylock_reload_mutex()
 {
 	if (reload_mutex.try_lock()) {
-		LOG(Level::DEBUG, "Reloader::trylock_reload_mutex succeeded");
+		LOG(Level::DEBUG_, "Reloader::trylock_reload_mutex succeeded");
 		return true;
 	}
-	LOG(Level::DEBUG, "Reloader::trylock_reload_mutex failed");
+	LOG(Level::DEBUG_, "Reloader::trylock_reload_mutex failed");
 	return false;
 }
 
@@ -70,7 +70,7 @@ void Reloader::reload(unsigned int pos,
 	bool unattended)
 {
 	ScopeMeasure sm("Reloader::reload");
-	LOG(Level::DEBUG, "Reloader::reload: pos = %u", pos);
+	LOG(Level::DEBUG_, "Reloader::reload: pos = %u", pos);
 	std::shared_ptr<RssFeed> oldfeed = ctrl.get_feedcontainer().get_feed(pos);
 	if (oldfeed) {
 		LOG(Level::INFO, "Reloader::reload: starting reload of %s", oldfeed->rssurl());
@@ -78,7 +78,7 @@ void Reloader::reload(unsigned int pos,
 		// Query feed reloading should be handled by the calling functions
 		// (e.g.  Reloader::reload_all() calling View::prepare_query_feed())
 		if (oldfeed->is_query_feed()) {
-			LOG(Level::DEBUG, "Reloader::reload: skipping query feed");
+			LOG(Level::DEBUG_, "Reloader::reload: skipping query feed");
 			return;
 		}
 
@@ -119,7 +119,7 @@ void Reloader::reload(unsigned int pos,
 				ctrl.replace_feed(
 					*oldfeed, *newfeed, pos, unattended);
 				if (newfeed->total_item_count() == 0) {
-					LOG(Level::DEBUG,
+					LOG(Level::DEBUG_,
 						"Reloader::reload: feed is empty");
 				}
 			}
@@ -163,7 +163,7 @@ void Reloader::partition_reload_to_threads(
 	const int max_threads = num_feeds;
 	num_threads = std::max(min_threads, std::min(num_threads, max_threads));
 
-	LOG(Level::DEBUG, "Reloader::partition_reload_to_threads: starting with reload...");
+	LOG(Level::DEBUG_, "Reloader::partition_reload_to_threads: starting with reload...");
 	reload_progress = 0;
 	reload_progress_max = num_feeds;
 	if (num_threads == 1) {
@@ -172,7 +172,7 @@ void Reloader::partition_reload_to_threads(
 		std::vector<std::pair<unsigned int, unsigned int>> partitions =
 				utils::partition_indexes(0, num_feeds - 1, num_threads);
 		std::vector<std::thread> threads;
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Reloader::partition_reload_to_threads: starting reload threads...");
 		for (int i = 0; i < num_threads - 1; i++) {
 			auto range = partitions[i];
@@ -180,11 +180,11 @@ void Reloader::partition_reload_to_threads(
 				handle_range(range.first, range.second);
 			});
 		}
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Reloader::partition_reload_to_threads: starting my own reload...");
 		handle_range(partitions[num_threads - 1].first,
 			partitions[num_threads - 1].second);
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"Reloader::partition_reload_to_threads: joining other threads...");
 		for (size_t i = 0; i < threads.size(); i++) {
 			threads[i].join();
@@ -211,7 +211,7 @@ void Reloader::reload_all(bool unattended)
 	reload_indexes_impl(v, unattended);
 
 	// refresh query feeds (update and sort)
-	LOG(Level::DEBUG, "Reloader::reload_all: refresh query feeds");
+	LOG(Level::DEBUG_, "Reloader::reload_all: refresh query feeds");
 	for (const auto& feed : ctrl.get_feedcontainer().get_all_feeds()) {
 		if (feed->is_query_feed()) {
 			try {
@@ -262,7 +262,7 @@ void Reloader::reload_indexes_impl(std::vector<unsigned int> indexes, bool unatt
 			curl_easy_reset(easyhandle.ptr());
 
 			unsigned int feed_index = indexes[i];
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"Reloader::reload_indexes_impl: reloading feed #%u",
 				feed_index);
 			reload(feed_index, easyhandle, true, unattended);
@@ -286,22 +286,22 @@ void Reloader::reload_indexes(const std::vector<unsigned int>& indexes, bool una
 void Reloader::notify(const std::string& msg)
 {
 	if (cfg.get_configvalue_as_bool("notify-screen")) {
-		LOG(Level::DEBUG, "reloader:notify: notifying screen");
+		LOG(Level::DEBUG_, "reloader:notify: notifying screen");
 		std::cout << "\033^" << msg << "\033\\";
 		std::cout.flush();
 	}
 	if (cfg.get_configvalue_as_bool("notify-xterm")) {
-		LOG(Level::DEBUG, "reloader:notify: notifying xterm");
+		LOG(Level::DEBUG_, "reloader:notify: notifying xterm");
 		std::cout << "\033]2;" << msg << "\033\\";
 		std::cout.flush();
 	}
 	if (cfg.get_configvalue_as_bool("notify-beep")) {
-		LOG(Level::DEBUG, "reloader:notify: notifying beep");
+		LOG(Level::DEBUG_, "reloader:notify: notifying beep");
 		::beep();
 	}
 	const auto notify_program = cfg.get_configvalue_as_filepath("notify-program");
 	if (notify_program != Filepath{}) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"reloader:notify: notifying external program `%s'",
 			notify_program);
 		utils::run_command(notify_program.to_locale_string(), msg);
@@ -325,8 +325,8 @@ void Reloader::notify_reload_finished(unsigned int unread_feeds_before,
 		const int article_count = unread_articles - unread_articles_before;
 		const int feed_count = unread_feeds - unread_feeds_before;
 
-		LOG(Level::DEBUG, "unread article count: %d", article_count);
-		LOG(Level::DEBUG, "unread feed count: %d", feed_count);
+		LOG(Level::DEBUG_, "unread article count: %d", article_count);
+		LOG(Level::DEBUG_, "unread feed count: %d", feed_count);
 
 		FmtStrFormatter fmt;
 		fmt.register_fmt('f', std::to_string(unread_feeds));

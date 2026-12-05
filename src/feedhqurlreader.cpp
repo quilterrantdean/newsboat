@@ -44,10 +44,10 @@ std::optional<utils::ReadTextFileError> FeedHqUrlReader::reload()
 		std::string url = tagged.first;
 		std::vector<std::string> url_tags = tagged.second;
 
-		LOG(Level::DEBUG, "added %s to URL list", url);
+		LOG(Level::DEBUG_, "added %s to URL list", url);
 		feed_urls.emplace_back(FeedUrl{url, FeedOrigin{}, url_tags});
 		for (const auto& tag : url_tags) {
-			LOG(Level::DEBUG, "%s: added tag %s", url, tag);
+			LOG(Level::DEBUG_, "%s: added tag %s", url, tag);
 		}
 	}
 

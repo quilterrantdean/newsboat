@@ -36,7 +36,7 @@ OldReaderApi::OldReaderApi(ConfigContainer& c)
 bool OldReaderApi::authenticate()
 {
 	auth = retrieve_auth();
-	LOG(Level::DEBUG, "OldReaderApi::authenticate: Auth = %s", auth);
+	LOG(Level::DEBUG_, "OldReaderApi::authenticate: Auth = %s", auth);
 	return auth != "";
 }
 
@@ -73,7 +73,7 @@ std::string OldReaderApi::retrieve_auth()
 	const std::string result = curlDataReceiver->get_data();
 	std::vector<std::string> lines = utils::tokenize(result);
 	for (const auto& line : lines) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"OldReaderApi::retrieve_auth: line = %s",
 			line);
 		if (line.substr(0, 5) == "Auth=") {
@@ -103,13 +103,13 @@ std::vector<TaggedFeedUrl> OldReaderApi::get_subscribed_urls()
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"OldReaderApi::get_subscribed_urls: document = %s",
 		result);
 
 	json_object* reply = json_tokener_parse(result.c_str());
 	if (reply == nullptr) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"OldReaderApi::get_subscribed_urls: failed to parse "
 			"response as JSON.");
 		return urls;
@@ -194,7 +194,7 @@ void OldReaderApi::add_custom_headers(curl_slist** custom_headers)
 		auth_header = strprintf::fmt(
 				"Authorization: GoogleLogin auth=%s", auth);
 	}
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"OldReaderApi::add_custom_headers header = %s",
 		auth_header);
 	*custom_headers =
@@ -209,7 +209,7 @@ bool OldReaderApi::mark_all_read(const std::string& feedurl)
 	try {
 		real_feedurl = utils::unescape_url(elems[0]);
 	} catch (const std::runtime_error& e) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"OldReaderApi::mark_all_read: Failed to "
 			"unescape_url(%s): "
 			"%s",
@@ -258,7 +258,7 @@ bool OldReaderApi::mark_article_read_with_token(const std::string& guid,
 	std::string result =
 		post_content(OLDREADER_API_EDIT_TAG_URL, postcontent);
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"OldReaderApi::mark_article_read_with_token: postcontent = %s "
 		"result = %s",
 		postcontent,
@@ -283,7 +283,7 @@ std::string OldReaderApi::get_new_token()
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG, "OldReaderApi::get_new_token: token = %s", result);
+	LOG(Level::DEBUG_, "OldReaderApi::get_new_token: token = %s", result);
 
 	return result;
 }
@@ -375,7 +375,7 @@ std::string OldReaderApi::post_content(const std::string& url,
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"OldReaderApi::post_content: url = %s postdata = %s result = "
 		"%s",
 		url,

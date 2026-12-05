@@ -104,7 +104,7 @@ void rec_find_rss_outlines(
 				const std::string url(url_p);
 				xmlFree(url_p);
 
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"opml::import: found RSS outline with url = %s",
 					url);
 
@@ -174,7 +174,7 @@ void rec_find_rss_outlines(
 					const std::string quoted_url =
 						utils::quote_if_necessary(nurl);
 
-					LOG(Level::DEBUG,
+					LOG(Level::DEBUG_,
 						"opml::import: size = %" PRIu64,
 						static_cast<uint64_t>(feed_urls.size()));
 
@@ -182,7 +182,7 @@ void rec_find_rss_outlines(
 						return feed_url.url == quoted_url;
 					};
 					if (std::find_if(feed_urls.begin(), feed_urls.end(), is_same_url) == feed_urls.end()) {
-						LOG(Level::DEBUG, "opml::import: added url = %s", quoted_url);
+						LOG(Level::DEBUG_, "opml::import: added url = %s", quoted_url);
 						std::vector<std::string> tags;
 
 						char* text_p = (char*)xmlGetProp(node, (const xmlChar*)"text");
@@ -197,7 +197,7 @@ void rec_find_rss_outlines(
 						}
 
 						if (tag.length() > 0) {
-							LOG(Level::DEBUG,
+							LOG(Level::DEBUG_,
 								"opml::import: appending tag %s to url %s",
 								tag,
 								quoted_url);
@@ -206,7 +206,7 @@ void rec_find_rss_outlines(
 
 						feed_urls.emplace_back(UrlReader::FeedUrl{quoted_url, {}, tags});
 					} else {
-						LOG(Level::DEBUG,
+						LOG(Level::DEBUG_,
 							"opml::import: url = %s is already in list",
 							quoted_url);
 					}
@@ -275,7 +275,7 @@ std::optional<std::string> opml::import(
 		node = node->next) {
 		if (strcmp((const char*)node->name, "body") == 0) {
 			foundBody = true;
-			LOG(Level::DEBUG, "opml::import: found body");
+			LOG(Level::DEBUG_, "opml::import: found body");
 			rec_find_rss_outlines(feed_urls, node->children, "");
 
 			error_message = FileUrlWriter::write_urls(feed_urls, urlcfg.get_path());

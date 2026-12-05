@@ -32,7 +32,7 @@ InoreaderApi::InoreaderApi(ConfigContainer& c)
 bool InoreaderApi::authenticate()
 {
 	auth = retrieve_auth();
-	LOG(Level::DEBUG, "InoreaderApi::authenticate: Auth = %s", auth);
+	LOG(Level::DEBUG_, "InoreaderApi::authenticate: Auth = %s", auth);
 	return auth != "";
 }
 
@@ -68,7 +68,7 @@ std::string InoreaderApi::retrieve_auth()
 	const std::string result = curlDataReceiver->get_data();
 	std::vector<std::string> lines = utils::tokenize(result);
 	for (const auto& line : lines) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"InoreaderApi::retrieve_auth: line = %s",
 			line);
 		const std::string auth_string = "Auth=";
@@ -99,13 +99,13 @@ std::vector<TaggedFeedUrl> InoreaderApi::get_subscribed_urls()
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"InoreaderApi::get_subscribed_urls: document = %s",
 		result);
 
 	json_object* reply = json_tokener_parse(result.c_str());
 	if (reply == nullptr) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"InoreaderApi::get_subscribed_urls: failed to parse "
 			"response as JSON.");
 		return urls;
@@ -181,7 +181,7 @@ void InoreaderApi::add_custom_headers(curl_slist** custom_headers)
 		auth_header = strprintf::fmt(
 				"Authorization: GoogleLogin auth=%s", auth);
 	}
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"InoreaderApi::add_custom_headers header = %s",
 		auth_header);
 	*custom_headers =
@@ -210,7 +210,7 @@ bool InoreaderApi::mark_article_read(const std::string& guid, bool read)
 	// for it.  borrowed from ttrssapi.cpp
 	std::thread t{[=]()
 	{
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"InoreaderApi::mark_article_read: inside thread, marking "
 			"thread as read...");
 
@@ -229,7 +229,7 @@ bool InoreaderApi::mark_article_read(const std::string& guid, bool read)
 		std::string result =
 			post_content(INOREADER_API_EDIT_TAG_URL, postcontent);
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"InoreaderApi::mark_article_read: postcontent = %s result = %s",
 			postcontent,
 			result);
@@ -321,7 +321,7 @@ std::string InoreaderApi::post_content(const std::string& url,
 	curl_slist_free_all(custom_headers);
 
 	const std::string result = curlDataReceiver->get_data();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"InoreaderApi::post_content: url = %s postdata = %s result = "
 		"%s",
 		url,

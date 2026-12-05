@@ -443,7 +443,7 @@ static struct {
 
 std::string TagSoupPullParser::decode_entity(std::string s)
 {
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"TagSoupPullParser::decode_entity: decoding '%s'...",
 		s);
 
@@ -554,7 +554,7 @@ std::string TagSoupPullParser::decode_entity(std::string s)
 			result.append(mbc, pos);
 			mbc[pos] = '\0';
 		}
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"TagSoupPullParser::decode_entity: wc = %u pos = %d "
 			"mbc = "
 			"'%s'",
@@ -585,7 +585,7 @@ void TagSoupPullParser::parse_tag(const std::string& tagstr)
 	std::string::size_type pos = tagstr.find_first_of(" \r\n\t", last_pos);
 	unsigned int count = 0;
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"parse_tag: parsing '%s', pos = %" PRIu64 ", last_pos = %" PRIu64,
 		tagstr,
 		static_cast<uint64_t>(pos),
@@ -602,15 +602,15 @@ void TagSoupPullParser::parse_tag(const std::string& tagstr)
 				// a kludge for <br/>
 				text.pop_back();
 			}
-			LOG(Level::DEBUG, "parse_tag: tag name = %s", text);
+			LOG(Level::DEBUG_, "parse_tag: tag name = %s", text);
 		} else {
 			pos = tagstr.find_first_of("= ", last_pos);
 			std::string attr;
 			if (pos != std::string::npos) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"parse_tag: found = or space");
 				if (tagstr[pos] == '=') {
-					LOG(Level::DEBUG, "parse_tag: found =");
+					LOG(Level::DEBUG_, "parse_tag: found =");
 					if (tagstr[pos + 1] == '\'' ||
 						tagstr[pos + 1] == '"') {
 						pos = tagstr.find_first_of(
@@ -619,7 +619,7 @@ void TagSoupPullParser::parse_tag(const std::string& tagstr)
 						if (pos != std::string::npos) {
 							pos++;
 						}
-						LOG(Level::DEBUG,
+						LOG(Level::DEBUG_,
 							"parse_tag: finding "
 							"ending "
 							"quote, pos = %" PRIu64,
@@ -627,7 +627,7 @@ void TagSoupPullParser::parse_tag(const std::string& tagstr)
 					} else {
 						pos = tagstr.find_first_of(
 								" \r\n\t", pos + 1);
-						LOG(Level::DEBUG,
+						LOG(Level::DEBUG_,
 							"parse_tag: finding "
 							"end of "
 							"unquoted attribute");
@@ -635,13 +635,13 @@ void TagSoupPullParser::parse_tag(const std::string& tagstr)
 				}
 			}
 			if (pos == std::string::npos) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"parse_tag: found end of string, "
 					"correcting end position");
 				pos = tagstr.length();
 			}
 			attr = tagstr.substr(last_pos, pos - last_pos);
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"parse_tag: extracted attribute is '%s', "
 				"adding",
 				attr);

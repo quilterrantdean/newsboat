@@ -1,17 +1,21 @@
 use crate::links;
 use crate::logger::{self, Level};
+use libc::c_ulong;
+#[cfg(unix)]
 use libc::{
-    E2BIG, EILSEQ, EINVAL, c_char, c_int, c_ulong, c_void, close, execvp, exit, fork, size_t,
-    waitpid,
+    E2BIG, EILSEQ, EINVAL, c_char, c_int, c_void, close, execvp, exit, fork, size_t, waitpid,
 };
 use md5;
 use percent_encoding::*;
+#[cfg(unix)]
 use std::ffi::CString;
 use std::fs::DirBuilder;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+#[cfg(unix)]
 use std::ptr;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -64,11 +68,15 @@ pub fn absolute_url(base_url: &str, link: &str) -> String {
 #[cfg(not(target_os = "windows"))]
 pub fn home_dir() -> Option<PathBuf> {
     // This function got deprecated because it examines HOME environment variable even on Windows,
-    // which is wrong. But Newsboat doesn't support Windows, so we're fine using that.
-    //
-    // Cf. https://github.com/rust-lang/rust/issues/28940
+    // which is wrong. On Unix, retain the historical behavior.
     #[allow(deprecated)]
     std::env::home_dir()
+}
+
+/// Path to the Windows user profile, if known.
+#[cfg(target_os = "windows")]
+pub fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE").map(PathBuf::from)
 }
 
 /// Replaces tilde (`~`) at the beginning of the path with the path to user's home directory.
@@ -396,16 +404,24 @@ pub fn unescape_url(rs_str: &str) -> Option<String> {
 /// Runs given command in a shell, and returns the output (from stdout; stderr is printed to the
 /// screen).
 pub fn get_command_output(cmd: &str) -> Vec<u8> {
-    let cmd = Command::new("sh")
+    // Inherit stdin so that the program can ask something of the user (see
+    // https://github.com/newsboat/newsboat/issues/455 for an example).
+    #[cfg(unix)]
+    let output = Command::new("sh")
         .arg("-c")
         .arg(cmd)
-        // Inherit stdin so that the program can ask something of the user (see
-        // https://github.com/newsboat/newsboat/issues/455 for an example).
         .stdin(Stdio::inherit())
         .output();
-    cmd.map(|cmd| cmd.stdout).unwrap_or_else(|_| Vec::new())
+    #[cfg(windows)]
+    let output = Command::new("cmd.exe")
+        .arg("/C")
+        .arg(cmd)
+        .stdin(Stdio::inherit())
+        .output();
+    output.map(|output| output.stdout).unwrap_or_else(|_| Vec::new())
 }
 
+#[cfg(unix)]
 // This function assumes that the user is not interested in the command's output (not even errors
 // on stderr!), so it will close the spawned command's fds.
 // This used to be a simple std::process::Command::Spawn(), but this caused child processes to not
@@ -467,6 +483,29 @@ pub fn run_command(cmd: &str, param: &str) {
 
         // Child process or grand child in case of failure to execvp, in both cases nothing to do.
         exit(0);
+    }
+}
+
+#[cfg(windows)]
+pub fn run_command(cmd: &str, param: &str) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    if let Err(error) = Command::new(cmd)
+        .arg(param)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+    {
+        log!(
+            Level::Debug,
+            "utils::run_command: failed to spawn {:?} {:?}: {}",
+            cmd,
+            param,
+            error
+        );
     }
 }
 
@@ -570,10 +609,15 @@ pub fn make_title(rs_str: &str) -> String {
 /// 8 bits of its exit code, or `None` if the command failed to start.
 pub fn run_interactively(command: &str, caller: &str) -> Option<u8> {
     log!(Level::Debug, &format!("{caller}: running `{command}'"));
-    Command::new("sh")
-        .arg("-c")
-        .arg(command)
-        .status()
+    #[cfg(unix)]
+    let shell = "sh";
+    #[cfg(windows)]
+    let shell = "cmd.exe";
+    #[cfg(unix)]
+    let status = Command::new(shell).arg("-c").arg(command).status();
+    #[cfg(windows)]
+    let status = Command::new(shell).arg("/C").arg(command).status();
+    status
         .map_err(|err| {
             log!(
                 Level::Warn,
@@ -589,13 +633,27 @@ pub fn run_interactively(command: &str, caller: &str) -> Option<u8> {
 /// 8 bits of its exit code, or `None` if the command failed to start.
 pub fn run_non_interactively(command: &str, caller: &str) -> Option<u8> {
     log!(Level::Debug, &format!("{caller}: running `{command}'"));
-    Command::new("sh")
+    #[cfg(unix)]
+    let shell = "sh";
+    #[cfg(windows)]
+    let shell = "cmd.exe";
+    #[cfg(unix)]
+    let status = Command::new(shell)
         .arg("-c")
         .arg(command)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
+        .status();
+    #[cfg(windows)]
+    let status = Command::new(shell)
+        .arg("/C")
+        .arg(command)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    status
         .map_err(|err| {
             log!(
                 Level::Warn,
@@ -650,10 +708,12 @@ pub fn strnaturalcmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// Recursively create directories if missing and set permissions accordingly.
 pub fn mkdir_parents<R: AsRef<Path>>(p: &R, mode: u32) -> io::Result<()> {
-    DirBuilder::new()
-        .mode(mode)
-        .recursive(true) // directories created with same security and permissions
-        .create(p.as_ref())
+    let mut builder = DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(mode);
+    #[cfg(windows)]
+    let _ = mode;
+    builder.recursive(true).create(p.as_ref())
 }
 
 /// The tag and Git commit ID the program was built from, or a pre-defined value from config.h if
@@ -805,6 +865,7 @@ pub fn extract_filter(line: &str) -> FilterUrlParts {
     }
 }
 
+#[cfg(unix)]
 // This type name comes from C, and we'd like to keep its original spelling to make the code easier
 // to compare to other C code.
 #[allow(non_camel_case_types)]
@@ -814,6 +875,7 @@ type iconv_t = *mut c_void;
 // and WCHAR_T. This is also why we change the symbol names from "iconv" to "libiconv" below.
 #[cfg_attr(target_os = "freebsd", link(name = "iconv"))]
 #[cfg_attr(target_os = "openbsd", link(name = "iconv"))]
+#[cfg(unix)]
 unsafe extern "C" {
     #[cfg_attr(target_os = "freebsd", link_name = "libiconv_open")]
     #[cfg_attr(target_os = "openbsd", link_name = "libiconv_open")]
@@ -834,6 +896,7 @@ unsafe extern "C" {
 
 /// Annotates the target encoding (`tocode`) with `//TRANSLIT` if conversion between `fromcode` and
 /// `tocode` might require transliterating some characters.
+#[cfg(unix)]
 pub fn translit(tocode: &str, fromcode: &str) -> String {
     #[derive(PartialEq)]
     enum TranslitState {
@@ -901,6 +964,7 @@ pub fn translit(tocode: &str, fromcode: &str) -> String {
 }
 
 /// Converts `text` from encoding `fromcode` to encoding `tocode`.
+#[cfg(unix)]
 pub fn convert_text(text: &[u8], tocode: &str, fromcode: &str) -> Vec<u8> {
     let mut result = vec![];
 
@@ -1000,6 +1064,7 @@ pub fn convert_text(text: &[u8], tocode: &str, fromcode: &str) -> Vec<u8> {
     result
 }
 
+#[cfg(unix)]
 fn get_locale_encoding() -> String {
     unsafe {
         use libc::{CODESET, nl_langinfo};
@@ -1016,6 +1081,7 @@ fn get_locale_encoding() -> String {
 
 /// Converts input string from UTF-8 to the locale's encoding (as detected by
 /// nl_langinfo(CODESET)).
+#[cfg(unix)]
 pub fn utf8_to_locale(text: &str) -> Vec<u8> {
     if text.is_empty() {
         return vec![];
@@ -1026,6 +1092,7 @@ pub fn utf8_to_locale(text: &str) -> Vec<u8> {
 
 /// Converts input string from the locale's encoding (as detected by
 /// nl_langinfo(CODESET)) to UTF-8.
+#[cfg(unix)]
 pub fn locale_to_utf8(text: &[u8]) -> String {
     if text.is_empty() {
         return String::new();
@@ -1033,6 +1100,141 @@ pub fn locale_to_utf8(text: &[u8]) -> String {
 
     let converted = convert_text(text, "utf-8", &get_locale_encoding());
     String::from_utf8(converted).expect("convert_text() returned a non-UTF-8 string")
+}
+
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    #[link_name = "GetACP"]
+    fn get_acp() -> u32;
+    #[link_name = "MultiByteToWideChar"]
+    fn multi_byte_to_wide_char(
+        code_page: u32,
+        flags: u32,
+        input: *const u8,
+        input_len: i32,
+        output: *mut u16,
+        output_len: i32,
+    ) -> i32;
+    #[link_name = "WideCharToMultiByte"]
+    fn wide_char_to_multi_byte(
+        code_page: u32,
+        flags: u32,
+        input: *const u16,
+        input_len: i32,
+        output: *mut u8,
+        output_len: i32,
+        default_char: *const u8,
+        used_default_char: *mut i32,
+    ) -> i32;
+}
+
+#[cfg(windows)]
+fn windows_codepage_to_utf8(text: &[u8]) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let input_len = i32::try_from(text.len()).unwrap_or(i32::MAX);
+    let code_page = unsafe { get_acp() };
+    let wide_len = unsafe {
+        multi_byte_to_wide_char(code_page, 0, text.as_ptr(), input_len, std::ptr::null_mut(), 0)
+    };
+    if wide_len <= 0 {
+        return String::from_utf8_lossy(text).into_owned();
+    }
+    let mut wide = vec![0u16; wide_len as usize];
+    let converted_len = unsafe {
+        multi_byte_to_wide_char(
+            code_page,
+            0,
+            text.as_ptr(),
+            input_len,
+            wide.as_mut_ptr(),
+            wide_len,
+        )
+    };
+    if converted_len <= 0 {
+        return String::from_utf8_lossy(text).into_owned();
+    }
+    String::from_utf16_lossy(&wide[..converted_len as usize])
+}
+
+#[cfg(windows)]
+fn windows_utf8_to_codepage(text: &str) -> Vec<u8> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    let input_len = i32::try_from(wide.len()).unwrap_or(i32::MAX);
+    let code_page = unsafe { get_acp() };
+    let output_len = unsafe {
+        wide_char_to_multi_byte(
+            code_page,
+            0,
+            wide.as_ptr(),
+            input_len,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if output_len <= 0 {
+        return text.as_bytes().to_vec();
+    }
+    let mut output = vec![0u8; output_len as usize];
+    let converted_len = unsafe {
+        wide_char_to_multi_byte(
+            code_page,
+            0,
+            wide.as_ptr(),
+            input_len,
+            output.as_mut_ptr(),
+            output_len,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+        )
+    };
+    if converted_len <= 0 {
+        return text.as_bytes().to_vec();
+    }
+    output.truncate(converted_len as usize);
+    output
+}
+
+#[cfg(windows)]
+pub fn translit(tocode: &str, _fromcode: &str) -> String {
+    tocode.to_owned()
+}
+
+#[cfg(windows)]
+pub fn convert_text(text: &[u8], tocode: &str, fromcode: &str) -> Vec<u8> {
+    let from_is_utf8 = fromcode.eq_ignore_ascii_case("utf-8");
+    let to_is_utf8 = tocode.eq_ignore_ascii_case("utf-8");
+    match (from_is_utf8, to_is_utf8) {
+        (true, true) => String::from_utf8_lossy(text).into_owned().into_bytes(),
+        (false, true) => windows_codepage_to_utf8(text).into_bytes(),
+        (true, false) => windows_utf8_to_codepage(&String::from_utf8_lossy(text)),
+        (false, false) if fromcode.eq_ignore_ascii_case(tocode) => text.to_vec(),
+        // XP's system ANSI codepage is the only non-UTF-8 locale encoding supported here.
+        (false, false) => windows_utf8_to_codepage(&windows_codepage_to_utf8(text)),
+    }
+}
+
+#[cfg(windows)]
+fn get_locale_encoding() -> String {
+    "ACP".to_owned()
+}
+
+#[cfg(windows)]
+pub fn utf8_to_locale(text: &str) -> Vec<u8> {
+    windows_utf8_to_codepage(text)
+}
+
+#[cfg(windows)]
+pub fn locale_to_utf8(text: &[u8]) -> String {
+    windows_codepage_to_utf8(text)
 }
 
 /// Parses a string in the form `author@example.com (Example Author)`

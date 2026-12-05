@@ -828,7 +828,7 @@ TEST_CASE(
 	}
 
 	SECTION("-l3 means ERROR") {
-		check({"newsboat", "-l3"}, Level::ERROR);
+		check({"newsboat", "-l3"}, Level::ERROR_);
 	}
 
 	SECTION("--log-level=4 means WARN") {
@@ -840,7 +840,7 @@ TEST_CASE(
 	}
 
 	SECTION("-l6 means DEBUG") {
-		check({"newsboat", "-l6"}, Level::DEBUG);
+		check({"newsboat", "-l6"}, Level::DEBUG_);
 	}
 }
 

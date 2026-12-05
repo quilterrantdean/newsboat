@@ -7,6 +7,15 @@
 
 #include "strprintf.h"
 
+// Windows headers define generic ERROR/DEBUG macros that collide with the
+// CXX bridge's logger::Level enumerators.
+#ifdef ERROR
+#undef ERROR
+#endif
+#ifdef DEBUG
+#undef DEBUG
+#endif
+
 #include "libnewsboat-ffi/src/logger.rs.h" // IWYU pragma: export
 
 namespace newsboat {

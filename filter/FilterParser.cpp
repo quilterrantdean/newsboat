@@ -13,12 +13,12 @@ FilterParser::~FilterParser() {
 }
 
 FilterParser::FilterParser(const FilterParser& p) {
-	LOG(Level::DEBUG,"FilterParser: copy constructor called!");
+	LOG(Level::DEBUG_,"FilterParser: copy constructor called!");
 	parse_string(p.strexpr);
 }
 
 FilterParser& FilterParser::operator=(FilterParser& p) {
-	LOG(Level::DEBUG,"FilterParser: operator= called!");
+	LOG(Level::DEBUG_,"FilterParser: operator= called!");
 	if (this != &p) {
 		cleanup();
 		parse_string(p.strexpr);
@@ -101,7 +101,7 @@ void FilterParser::cleanup() {
 
 void FilterParser::cleanup_r(expression * e) {
 	if (e) {
-		LOG(Level::DEBUG,"cleanup_r: e = %p", e);
+		LOG(Level::DEBUG_,"cleanup_r: e = %p", e);
 		cleanup_r(e->l);
 		cleanup_r(e->r);
 		delete e;

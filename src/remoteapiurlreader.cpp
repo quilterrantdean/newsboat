@@ -34,7 +34,7 @@ std::optional<utils::ReadTextFileError> RemoteApiUrlReader::reload()
 			LOG(Level::INFO, "added %s to URL list", url.first);
 			feed_urls.emplace_back(FeedUrl{url.first, FeedOrigin{}, url.second});
 			for (const auto& tag : url.second) {
-				LOG(Level::DEBUG, "%s: added tag %s", url.first, tag);
+				LOG(Level::DEBUG_, "%s: added tag %s", url.first, tag);
 			}
 		} else {
 			std::string warn_msg = strprintf::fmt(
@@ -46,7 +46,7 @@ std::optional<utils::ReadTextFileError> RemoteApiUrlReader::reload()
 
 			for (const auto& tag : url.second) {
 				if (std::find(it->tags.begin(), it->tags.end(), tag) == it->tags.end()) {
-					LOG(Level::DEBUG, "%s: added tag %s", url.first, tag);
+					LOG(Level::DEBUG_, "%s: added tag %s", url.first, tag);
 					it->tags.push_back(tag);
 				}
 			}

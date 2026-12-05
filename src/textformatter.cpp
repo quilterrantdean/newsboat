@@ -118,7 +118,7 @@ std::vector<std::string> format_text_plain_helper(
 	const size_t total_width,
 	bool raw = false)
 {
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"TextFormatter::format_text_plain: rxman = %p, location = "
 		"`%s', "
 		"wrap_width = %" PRIu64 ", total_width = %" PRIu64 ", %" PRIu64
@@ -134,7 +134,7 @@ std::vector<std::string> format_text_plain_helper(
 	auto store_line = [&format_cache](std::string line) {
 		format_cache.push_back(line);
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"TextFormatter::format_text_plain: stored `%s'",
 			line);
 	};
@@ -143,7 +143,7 @@ std::vector<std::string> format_text_plain_helper(
 		const auto type = line.first;
 		auto text = line.second;
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"TextFormatter::format_text_plain: got line `%s' type "
 			"%u",
 			text,

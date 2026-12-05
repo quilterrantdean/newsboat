@@ -24,7 +24,7 @@ std::optional<utils::ReadTextFileError> OpmlUrlReader::reload()
 	load_query_urls_from_file(file);
 
 	for (const auto& url : opml_urls) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"OpmlUrlReader::reload: downloading `%s'",
 			url);
 		std::string urlcontent = utils::retrieve_url(url, cfg);
@@ -33,7 +33,7 @@ std::optional<utils::ReadTextFileError> OpmlUrlReader::reload()
 			xmlParseMemory(urlcontent.c_str(), urlcontent.length());
 
 		if (doc == nullptr) {
-			LOG(Level::ERROR,
+			LOG(Level::ERROR_,
 				"OpmlUrlReader::reload: parsing XML file `%s'"
 				"failed", url);
 			continue;
@@ -46,7 +46,7 @@ std::optional<utils::ReadTextFileError> OpmlUrlReader::reload()
 				node = node->next) {
 				if (strcmp((const char*)node->name, "body") ==
 					0) {
-					LOG(Level::DEBUG,
+					LOG(Level::DEBUG_,
 						"OpmlUrlReader::reload: found "
 						"body");
 					rec_find_rss_outlines(

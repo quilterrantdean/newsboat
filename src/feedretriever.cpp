@@ -89,7 +89,7 @@ rsspp::Feed FeedRetriever::fetch_ttrss(const std::string& feed_id)
 	if (tapi) {
 		f = tapi->fetch_feed(feed_id, easyhandle);
 	}
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedRetriever::fetch_ttrss: f.items.size = %" PRIu64,
 		static_cast<uint64_t>(f.items.size()));
 
@@ -183,7 +183,7 @@ rsspp::Feed FeedRetriever::download_http(const std::string& uri)
 	for (unsigned int i = 0; i < retrycount
 		&& f.rss_version == rsspp::Feed::Version::UNKNOWN; i++) {
 		std::string useragent = utils::get_useragent(cfg);
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"FeedRetriever::download_http: user-agent = %s",
 			useragent);
 		rsspp::Parser p(cfg.get_configvalue_as_int(
@@ -208,7 +208,7 @@ rsspp::Feed FeedRetriever::download_http(const std::string& uri)
 				cfg.get_configvalue_as_filepath("cookie-cache").to_locale_string());
 
 		auto store_lm_etag = [&]() {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"FeedRetriever::download_http: lm = %" PRId64 " etag = %s",
 				// On GCC, `time_t` is `long int`, which is at least 32 bits
 				// long according to the spec. On x86_64, it's actually 64
@@ -218,7 +218,7 @@ rsspp::Feed FeedRetriever::download_http(const std::string& uri)
 				p.get_etag());
 			if (p.get_last_modified() != 0 ||
 				p.get_etag().length() > 0) {
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"FeedRetriever::download_http: "
 					"lastmodified "
 					"old: %" PRId64 " new: %" PRId64,
@@ -228,7 +228,7 @@ rsspp::Feed FeedRetriever::download_http(const std::string& uri)
 					// a no-op, or an up-cast which are always safe.
 					static_cast<int64_t>(lm),
 					static_cast<int64_t>(p.get_last_modified()));
-				LOG(Level::DEBUG,
+				LOG(Level::DEBUG_,
 					"FeedRetriever::download_http: etag old: "
 					"%s "
 					"new %s",
@@ -253,7 +253,7 @@ rsspp::Feed FeedRetriever::download_http(const std::string& uri)
 			}
 		}
 	}
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedRetriever::download_http: http URL %s, valid: %s",
 		uri,
 		(f.rss_version != rsspp::Feed::Version::UNKNOWN) ? "true" : "false");
@@ -267,7 +267,7 @@ rsspp::Feed FeedRetriever::get_execplugin(const std::string& plugin)
 	const std::string strBuf(buf.begin(), buf.end());
 	rsspp::Parser p;
 	const rsspp::Feed f = p.parse_buffer(strBuf);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedRetriever::get_execplugin: execplugin %s, valid = %s",
 		plugin,
 		(f.rss_version != rsspp::Feed::Version::UNKNOWN) ? "true" : "false");
@@ -286,13 +286,13 @@ rsspp::Feed FeedRetriever::download_filterplugin(const std::string& filter,
 			nullptr
 		};
 	const std::string result = utils::run_program(argv, buf);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedRetriever::download_filterplugin: output of `%s' is: %s",
 		filter,
 		result);
 	rsspp::Parser p;
 	const rsspp::Feed f = p.parse_buffer(result);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedRetriever::download_filterplugin: filterplugin %s, valid = %s",
 		filter,
 		(f.rss_version != rsspp::Feed::Version::UNKNOWN) ? "true" : "false");
@@ -304,7 +304,7 @@ rsspp::Feed FeedRetriever::parse_file(const newsboat::Filepath& file)
 {
 	rsspp::Parser p;
 	const rsspp::Feed f = p.parse_file(file);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"FeedRetriever::parse: parsed file %s, valid = %s",
 		file,
 		(f.rss_version != rsspp::Feed::Version::UNKNOWN) ? "true" : "false");

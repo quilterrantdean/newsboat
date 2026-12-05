@@ -42,10 +42,10 @@ std::optional<utils::ReadTextFileError> InoreaderUrlReader::reload()
 
 	std::vector<TaggedFeedUrl> subscribed_urls = api.get_subscribed_urls();
 	for (const auto& url : subscribed_urls) {
-		LOG(Level::DEBUG, "added %s to URL list", url.first);
+		LOG(Level::DEBUG_, "added %s to URL list", url.first);
 		feed_urls.push_back(FeedUrl{url.first, FeedOrigin{}, url.second});
 		for (const auto& tag : url.second) {
-			LOG(Level::DEBUG, "%s: added tag %s", url.first, tag);
+			LOG(Level::DEBUG_, "%s: added tag %s", url.first, tag);
 		}
 	}
 

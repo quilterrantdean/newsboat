@@ -585,7 +585,11 @@ Token* Scanner::NextToken() {
 			else {t->kind = 3; wchar_t *literal = coco_string_create(tval, 0, tlen); t->kind = keywords.get(literal, t->kind); coco_string_delete(literal); break;}
 		case 4:
 			case_4:
-			if (ch <= L'!' || (ch >= L'#' && ch <= 65535)) {AddCh(); goto case_4;}
+#if WCHAR_MAX > COCO_WCHAR_MAX
+			if (ch <= L'!' || (ch >= L'#' && ch <= COCO_WCHAR_MAX)) {AddCh(); goto case_4;}
+#else
+			if (ch <= L'!' || ch >= L'#') {AddCh(); goto case_4;}
+#endif
 			else if (ch == L'"') {AddCh(); goto case_5;}
 			else {goto case_0;}
 		case 5:

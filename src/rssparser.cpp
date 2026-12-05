@@ -115,7 +115,7 @@ void RssParser::set_rtl(std::shared_ptr<RssFeed> feed,
 	};
 	auto it = rtl_langprefix.find(lang);
 	if (it != rtl_langprefix.end()) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"RssParser::parse: detected right-to-left order, "
 			"language "
 			"code = %s",
@@ -149,7 +149,7 @@ void RssParser::fill_feed_fields(std::shared_ptr<RssFeed> feed,
 
 	set_rtl(feed, upstream_feed.language);
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"RssParser::parse: feed title = `%s' link = `%s'",
 		feed->title(),
 		feed->link());
@@ -269,7 +269,7 @@ void RssParser::fill_feed_items(std::shared_ptr<RssFeed> feed,
 
 		set_item_enclosure(x, item);
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"RssParser::parse: item title = `%s' link = `%s' "
 			"pubDate "
 			"= `%s' (%" PRId64 ") description = `%s'",
@@ -376,7 +376,7 @@ void RssParser::set_item_content(std::shared_ptr<RssItem> x,
 		x->set_description(content, content_mime_type);
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"RssParser::set_item_content: content = %s",
 		x->description().text);
 }
@@ -431,10 +431,10 @@ void RssParser::set_item_enclosure(std::shared_ptr<RssItem> x,
 	x->set_enclosure_type(enclosure_type);
 	x->set_enclosure_description(enclosure_description);
 	x->set_enclosure_description_mime_type(enclosure_description_mime_type);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"RssParser::parse: found enclosure_url: %s",
 		enclosure_url);
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"RssParser::parse: found enclosure_type: %s",
 		enclosure_type);
 }
@@ -475,7 +475,7 @@ void RssParser::handle_content_encoded(std::shared_ptr<RssItem> x,
 	if (!item.content_encoded.empty()) {
 		x->set_description(item.content_encoded, "text/html");
 	} else {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"RssParser::parse: found no content:encoded");
 	}
 }

@@ -3,11 +3,11 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
-#include <langinfo.h>
+#include <filesystem>
 #include <optional>
 #include <sstream>
 #include <string>
-#include <sys/stat.h>
+#include <system_error>
 
 
 #include "config.h"
@@ -551,13 +551,13 @@ bool ItemListFormAction::process_operation(Operation op,
 						cfg->get_configvalue("article-sort-order");
 
 					if (sortorder == "date-desc") {
-						LOG(Level::DEBUG,
+						LOG(Level::DEBUG_,
 							"ItemListFormAction: "
 							"reset itempos to last");
 						list.set_position(visible_items.size() - 1);
 					}
 					if (sortorder == "date-asc") {
-						LOG(Level::DEBUG,
+						LOG(Level::DEBUG_,
 							"ItemListFormAction: "
 							"reset itempos to first");
 						list.set_position(0);
@@ -595,7 +595,7 @@ bool ItemListFormAction::process_operation(Operation op,
 		break;
 	}
 	case OP_TOGGLESHOWREAD:
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemListFormAction: toggling show-read-articles");
 		if (cfg->get_configvalue_as_bool("show-read-articles")) {
 			cfg->set_configvalue("show-read-articles", "no");
@@ -961,7 +961,7 @@ void ItemListFormAction::qna_end_editflags()
 		visible_items[itempos].first->set_flags(qna_responses[0]);
 		v.get_ctrl().update_flags(visible_items[itempos].first);
 		v.get_statusline().show_message(_("Flags updated."));
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemListFormAction::finished_qna: updated flags");
 		invalidate(itempos);
 	}
@@ -1022,7 +1022,7 @@ void ItemListFormAction::do_update_visible_items()
 		i++;
 	}
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ItemListFormAction::do_update_visible_items: size = %" PRIu64,
 		static_cast<uint64_t>(visible_items.size()));
 
@@ -1196,15 +1196,15 @@ void ItemListFormAction::goto_item(const std::string& title)
 
 	const unsigned int curpos = list.get_position();
 	for (unsigned int i = curpos + 1; i < visible_items.size(); ++i) {
-		if (strcasestr(visible_items[i].first->title().c_str(),
-				title.c_str()) != nullptr) {
+		if (utils::contains_case_insensitive(
+			visible_items[i].first->title(), title)) {
 			list.set_position(i);
 			return;
 		}
 	}
 	for (unsigned int i = 0; i <= curpos; ++i) {
-		if (strcasestr(visible_items[i].first->title().c_str(),
-				title.c_str()) != nullptr) {
+		if (utils::contains_case_insensitive(
+			visible_items[i].first->title(), title)) {
 			list.set_position(i);
 			return;
 		}
@@ -1271,7 +1271,7 @@ bool ItemListFormAction::jump_to_previous_unread_item(bool start_with_last)
 {
 	const int itempos = list.get_position();
 	for (int i = (start_with_last ? itempos : (itempos - 1)); i >= 0; --i) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemListFormAction::jump_to_previous_unread_item: "
 			"visible_items[%u] unread = %s",
 			i,
@@ -1310,7 +1310,7 @@ bool ItemListFormAction::jump_to_random_unread_item()
 bool ItemListFormAction::jump_to_next_unread_item(bool start_with_first)
 {
 	const unsigned int itempos = list.get_position();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ItemListFormAction::jump_to_next_unread_item: itempos = %u "
 		"visible_items.size = %" PRIu64,
 		itempos,
@@ -1318,7 +1318,7 @@ bool ItemListFormAction::jump_to_next_unread_item(bool start_with_first)
 	for (unsigned int i = (start_with_first ? itempos : (itempos + 1));
 		i < visible_items.size();
 		++i) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemListFormAction::jump_to_next_unread_item: i = %u",
 			i);
 		if (visible_items[i].first->unread()) {
@@ -1328,7 +1328,7 @@ bool ItemListFormAction::jump_to_next_unread_item(bool start_with_first)
 	}
 	for (unsigned int i = 0; i <= itempos && i < visible_items.size();
 		++i) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemListFormAction::jump_to_next_unread_item: i = %u",
 			i);
 		if (visible_items[i].first->unread()) {
@@ -1345,7 +1345,7 @@ bool ItemListFormAction::jump_to_previous_item(bool start_with_last)
 
 	int i = (start_with_last ? itempos : (itempos - 1));
 	if (i >= 0) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemListFormAction::jump_to_previous_item: "
 			"visible_items[%u]",
 			i);
@@ -1358,14 +1358,14 @@ bool ItemListFormAction::jump_to_previous_item(bool start_with_last)
 bool ItemListFormAction::jump_to_next_item(bool start_with_first)
 {
 	const unsigned int itempos = list.get_position();
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ItemListFormAction::jump_to_next_item: itempos = %" PRIu64
 		" visible_items.size = %" PRIu64,
 		static_cast<uint64_t>(itempos),
 		static_cast<uint64_t>(visible_items.size()));
 	unsigned int i = (start_with_first ? itempos : (itempos + 1));
 	if (i < visible_items.size()) {
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"ItemListFormAction::jump_to_next_item: i = %u",
 			i);
 		list.set_position(i);
@@ -1552,7 +1552,7 @@ void ItemListFormAction::restore_selection()
 
 void ItemListFormAction::set_feed(std::shared_ptr<RssFeed> fd)
 {
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ItemListFormAction::set_feed: fd pointer = %p title = `%s'",
 		fd.get(),
 		fd->title());
@@ -1602,8 +1602,9 @@ void ItemListFormAction::handle_op_saveall()
 	int nfiles_exist = filenames.size() - unique_filenames.size();
 	for (const auto& filename : unique_filenames) {
 		const auto filepath = directory.value().join(filename);
-		struct stat sbuf;
-		if (::stat(filepath.to_locale_string().c_str(), &sbuf) != -1) {
+		std::error_code filesystem_error;
+		if (std::filesystem::exists(filepath.to_locale_string(), filesystem_error) &&
+			!filesystem_error) {
 			nfiles_exist++;
 		}
 	}
@@ -1625,8 +1626,9 @@ void ItemListFormAction::handle_op_saveall()
 		const auto filepath = directory.value().join(filename);
 		auto item = visible_items[item_idx].first;
 
-		struct stat sbuf;
-		if (::stat(filepath.to_locale_string().c_str(), &sbuf) != -1) {
+		std::error_code filesystem_error;
+		if (std::filesystem::exists(filepath.to_locale_string(), filesystem_error) &&
+			!filesystem_error) {
 			if (overwrite_all) {
 				save_article(filepath, item);
 				continue;

@@ -4,10 +4,8 @@
 #include <cinttypes>
 #include <cstring>
 #include <curl/curl.h>
-#include <langinfo.h>
 #include <random>
 #include <string.h>
-#include <sys/utsname.h>
 #include <time.h>
 
 #include "cache.h"
@@ -58,7 +56,7 @@ RssFeed::RssFeed(Cache* c, const std::string& rssurl)
 				query, m.get_parse_error());
 		}
 
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"RssFeed constructor: query name = `%s' expr = `%s'",
 			tokens[1],
 			query);
@@ -150,9 +148,9 @@ std::shared_ptr<RssItem> RssFeed::get_item_by_guid_unlocked(
 	if (it != items_guid_map.end()) {
 		return it->second;
 	}
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"RssFeed::get_item_by_guid_unlocked: hit dummy item!");
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"RssFeed::get_item_by_guid_unlocked: items_guid_map.size = %" PRIu64,
 		static_cast<uint64_t>(items_guid_map.size()));
 
@@ -225,7 +223,7 @@ void RssFeed::update_items(std::vector<std::shared_ptr<RssFeed>> feeds)
 		return;
 	}
 
-	LOG(Level::DEBUG, "RssFeed::update_items: query = `%s'", query);
+	LOG(Level::DEBUG_, "RssFeed::update_items: query = `%s'", query);
 
 	ScopeMeasure sm("RssFeed::update_items");
 
@@ -241,7 +239,7 @@ void RssFeed::update_items(std::vector<std::shared_ptr<RssFeed>> feeds)
 		}
 		for (const auto& item : feed->items()) {
 			if (!item->deleted() && m.matches(item.get())) {
-				LOG(Level::DEBUG, "RssFeed::update_items: Matcher matches!");
+				LOG(Level::DEBUG_, "RssFeed::update_items: Matcher matches!");
 				item->set_feedptr(feed);
 				items_.push_back(item);
 				items_guid_map[item->guid()] = item;

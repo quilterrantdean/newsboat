@@ -1,5 +1,6 @@
 #include "utils.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cinttypes>
 #include <cstdio>
@@ -7,19 +8,14 @@
 #include <cstring>
 #include <curl/curl.h>
 #include <cwchar>
-#include <fcntl.h>
-#include <iconv.h>
-#include <langinfo.h>
 #include <libxml/uri.h>
 #include <mutex>
 #include <ncurses.h>
-#include <pwd.h>
 #include <sstream>
 #include <stfl.h>
-#include <sys/param.h>
-#include <sys/types.h>
+#ifndef _WIN32
 #include <sys/utsname.h>
-#include <unistd.h>
+#endif
 
 #if HAVE_GCRYPT
 #include <gnutls/gnutls.h>
@@ -43,11 +39,24 @@ GCRY_THREAD_OPTION_PTHREAD_IMPL;
 #include "curlhandle.h"
 #include "links.h"
 #include "logger.h"
+#include "platform.h"
 #include "strprintf.h"
 
 using HTTPMethod = newsboat::utils::HTTPMethod;
 
 namespace newsboat {
+
+bool utils::contains_case_insensitive(std::string_view text,
+	std::string_view needle)
+{
+	if (needle.empty()) {
+		return true;
+	}
+	return std::search(text.begin(), text.end(), needle.begin(), needle.end(),
+		[](unsigned char left, unsigned char right) {
+			return std::tolower(left) == std::tolower(right);
+		}) != text.end();
+}
 
 bool utils::contains_control_characters(std::string_view str)
 {
@@ -157,7 +166,7 @@ std::vector<std::string> utils::tokenize_nl(const std::string& str,
 	std::string::size_type pos = str.find_first_of(delimiters, last_pos);
 	unsigned int i;
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"utils::tokenize_nl: last_pos = %" PRIu64,
 		static_cast<uint64_t>(last_pos));
 	if (last_pos != std::string::npos) {
@@ -172,11 +181,11 @@ std::vector<std::string> utils::tokenize_nl(const std::string& str,
 
 	while (std::string::npos != pos || std::string::npos != last_pos) {
 		tokens.push_back(str.substr(last_pos, pos - last_pos));
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"utils::tokenize_nl: substr = %s",
 			str.substr(last_pos, pos - last_pos));
 		last_pos = str.find_first_not_of(delimiters, pos);
-		LOG(Level::DEBUG,
+		LOG(Level::DEBUG_,
 			"utils::tokenize_nl: pos - last_pos = %" PRIu64,
 			static_cast<uint64_t>(last_pos - pos));
 		for (i = 0; last_pos != std::string::npos &&
@@ -243,7 +252,7 @@ std::string utils::http_method_str(const HTTPMethod method)
 	case HTTPMethod::PUT:
 		str = "PUT";
 		break;
-	case HTTPMethod::DELETE:
+	case HTTPMethod::DELETE_:
 		str = "DELETE";
 		break;
 	}
@@ -302,7 +311,7 @@ std::string utils::retrieve_url(const std::string& url,
 		curl_easy_setopt(easyhandle.ptr(), CURLOPT_POST, 1);
 		break;
 	case HTTPMethod::PUT:
-	case HTTPMethod::DELETE:
+	case HTTPMethod::DELETE_:
 		const std::string method_str = http_method_str(method);
 		curl_easy_setopt(easyhandle.ptr(), CURLOPT_CUSTOMREQUEST, method_str.c_str());
 		break;
@@ -344,10 +353,10 @@ std::string utils::retrieve_url(const std::string& url,
 			errmsg.pop_back();
 		}
 
-		LOG(Level::ERROR, "%s: LibCURL error (%d): %s", logprefix.str(), res, errmsg);
+		LOG(Level::ERROR_, "%s: LibCURL error (%d): %s", logprefix.str(), res, errmsg);
 		buf = "";
 	} else {
-		LOG(Level::DEBUG, "%s: %s", logprefix.str(), buf);
+		LOG(Level::DEBUG_, "%s: %s", logprefix.str(), buf);
 	}
 
 	// Reset ERRORBUFFER: has to be valid for the whole lifetime of the handle
@@ -448,8 +457,8 @@ std::string utils::preserve_quotes(const std::string& str)
 
 std::wstring utils::str2wstr(const std::string& str)
 {
-	const char* codeset = nl_langinfo(CODESET);
-	struct stfl_ipool* ipool = stfl_ipool_create(codeset);
+	const std::string codeset = locale_codeset();
+	struct stfl_ipool* ipool = stfl_ipool_create(codeset.c_str());
 	std::wstring result = stfl_ipool_towc(ipool, str.c_str());
 	stfl_ipool_destroy(ipool);
 	return result;
@@ -457,8 +466,7 @@ std::wstring utils::str2wstr(const std::string& str)
 
 std::string utils::wstr2str(const std::wstring& wstr)
 {
-	std::string codeset = nl_langinfo(CODESET);
-	codeset = translit(codeset, "WCHAR_T");
+	std::string codeset = translit(locale_codeset(), "WCHAR_T");
 	struct stfl_ipool* ipool = stfl_ipool_create(codeset.c_str());
 	std::string result = stfl_ipool_fromwc(ipool, wstr.c_str());
 	stfl_ipool_destroy(ipool);
@@ -474,6 +482,11 @@ std::string utils::get_useragent(ConfigContainer& cfgcont)
 {
 	std::string ua_pref = cfgcont.get_configvalue("user-agent");
 	if (ua_pref.length() == 0) {
+#ifdef _WIN32
+		return strprintf::fmt("%s/%s (Windows XP x86)",
+				PROGRAM_NAME,
+				utils::program_version());
+#else
 		struct utsname buf;
 		uname(&buf);
 		if (strcmp(buf.sysname, "Darwin") == 0) {
@@ -494,6 +507,7 @@ std::string utils::get_useragent(ConfigContainer& cfgcont)
 				utils::program_version(),
 				buf.sysname,
 				buf.machine);
+#endif
 	}
 	return ua_pref;
 }
@@ -606,7 +620,7 @@ void utils::set_common_curl_options(CurlHandle& handle, ConfigContainer& cfg)
 		const std::string proxytype =
 			cfg.get_configvalue("proxy-type");
 		if (proxytype != "") {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"utils::set_common_curl_options: "
 				"proxytype "
 				"= %s",
@@ -706,7 +720,7 @@ std::string utils::unescape_url(const std::string& url)
 	bool success = false;
 	const auto result = utils::bridged::unescape_url(url, success);
 	if (!success) {
-		LOG(Level::DEBUG, "Rust failed to unescape url: %s", url );
+		LOG(Level::DEBUG_, "Rust failed to unescape url: %s", url );
 		throw std::runtime_error("unescaping url failed");
 	} else {
 		return std::string(result);
@@ -864,7 +878,7 @@ static void openssl_mth_locking_function(int mode, int n, const char* file,
 	int line)
 {
 	if (n < 0 || n >= openssl_mutexes_size) {
-		LOG(Level::ERROR,
+		LOG(Level::ERROR_,
 			"openssl_mth_locking_function: index is out of bounds "
 			"(called by %s:%d)",
 			file,
@@ -872,10 +886,10 @@ static void openssl_mth_locking_function(int mode, int n, const char* file,
 		return;
 	}
 	if (mode & CRYPTO_LOCK) {
-		LOG(Level::DEBUG, "OpenSSL lock %d: %s:%d", n, file, line);
+		LOG(Level::DEBUG_, "OpenSSL lock %d: %s:%d", n, file, line);
 		openssl_mutexes[n].lock();
 	} else {
-		LOG(Level::DEBUG, "OpenSSL unlock %d: %s:%d", n, file, line);
+		LOG(Level::DEBUG_, "OpenSSL unlock %d: %s:%d", n, file, line);
 		openssl_mutexes[n].unlock();
 	}
 }

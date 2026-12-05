@@ -32,18 +32,29 @@
 #![allow(clippy::unreadable_literal)]
 
 use bitflags::bitflags;
+#[cfg(not(windows))]
 use gettextrs::gettext;
+#[cfg(not(windows))]
 use libc::{regcomp, regerror, regex_t, regexec, regfree, regmatch_t};
+#[cfg(not(windows))]
 use std::ffi::{CString, OsString};
+#[cfg(not(windows))]
 use std::mem;
+#[cfg(not(windows))]
 use std::os::unix::ffi::OsStringExt;
+#[cfg(not(windows))]
 use std::ptr;
+#[cfg(not(windows))]
 use strprintf::fmt;
 
 /// POSIX regular expression.
 pub struct Regex {
     /// Compiled POSIX regular expression.
+    #[cfg(not(windows))]
     regex: regex_t,
+    /// Compiled regular expression for Windows.
+    #[cfg(windows)]
+    regex: regex::Regex,
 }
 
 bitflags! {
@@ -55,17 +66,26 @@ bitflags! {
         /// Use Extended Regular Expressions.
         ///
         /// POSIX calls this `REG_EXTENDED`.
+        #[cfg(not(windows))]
         const EXTENDED = libc::REG_EXTENDED;
+        #[cfg(windows)]
+        const EXTENDED = 1;
 
         /// Ignore case when matching.
         ///
         /// POSIX calls this `REG_ICASE`.
+        #[cfg(not(windows))]
         const IGNORE_CASE = libc::REG_ICASE;
+        #[cfg(windows)]
+        const IGNORE_CASE = 2;
 
         /// Report only success or fail of the compilation.
         ///
         /// POSIX calls this `REG_NOSUB`.
+        #[cfg(not(windows))]
         const NO_SUB = libc::REG_NOSUB;
+        #[cfg(windows)]
+        const NO_SUB = 4;
 
         /// Give special meaning to newline characters.
         ///
@@ -83,7 +103,10 @@ bitflags! {
         ///
         /// 3. end-of-line (`$`) matches zero-width string right before a newline, regardless of
         ///    `CompFlags::NOTEOL`.
+        #[cfg(not(windows))]
         const NEWLINE = libc::REG_NEWLINE;
+        #[cfg(windows)]
+        const NEWLINE = 8;
     }
 }
 
@@ -94,11 +117,17 @@ bitflags! {
     pub struct MatchFlags: i32 {
         /// The circumflex character (`^`), when taken as a special character, does not match the
         /// beginning of string.
+        #[cfg(not(windows))]
         const NOTBOL = libc::REG_NOTBOL;
+        #[cfg(windows)]
+        const NOTBOL = 1;
 
         /// The dollar-sign (`$`), when taken as a special character, does not match the end of
         /// string.
+        #[cfg(not(windows))]
         const NOTEOL = libc::REG_NOTEOL;
+        #[cfg(windows)]
+        const NOTEOL = 2;
     }
 }
 
@@ -112,6 +141,7 @@ pub struct Match {
 }
 
 /// A wrapper around `libc::regerror()`.
+#[cfg(not(windows))]
 unsafe fn regex_error_to_str(errcode: libc::c_int, regex: &regex_t) -> Option<String> {
     unsafe {
         // Find out the size of the buffer needed to hold the error message
@@ -135,6 +165,62 @@ unsafe fn regex_error_to_str(errcode: libc::c_int, regex: &regex_t) -> Option<St
     }
 }
 
+#[cfg(windows)]
+fn basic_posix_to_rust(pattern: &str) -> Result<String, String> {
+    let mut output = String::with_capacity(pattern.len());
+    let mut characters = pattern.chars().peekable();
+    let mut in_character_class = false;
+    let mut nested_character_class_end = None;
+
+    while let Some(character) = characters.next() {
+        if in_character_class {
+            output.push(character);
+            if let Some(end) = nested_character_class_end {
+                if character == end && characters.peek() == Some(&']') {
+                    output.push(characters.next().expect("peeked character"));
+                    nested_character_class_end = None;
+                }
+            } else if character == '['
+                && characters
+                    .peek()
+                    .is_some_and(|next| matches!(*next, ':' | '.' | '='))
+            {
+                nested_character_class_end = characters.next();
+                output.push(nested_character_class_end.expect("peeked character"));
+            } else if character == ']' {
+                in_character_class = false;
+            }
+            continue;
+        }
+
+        match character {
+            '[' => {
+                in_character_class = true;
+                output.push(character);
+            }
+            '\\' => {
+                let Some(escaped) = characters.next() else {
+                    return Err(String::from("Trailing escape in regular expression"));
+                };
+                match escaped {
+                    '(' | ')' | '+' | '?' | '|' | '{' | '}' => output.push(escaped),
+                    _ => {
+                        output.push('\\');
+                        output.push(escaped);
+                    }
+                }
+            }
+            '+' | '?' | '(' | ')' | '|' | '{' | '}' => {
+                output.push('\\');
+                output.push(character);
+            }
+            _ => output.push(character),
+        }
+    }
+
+    Ok(output)
+}
+
 impl Regex {
     /// Compiles pattern as a regular expression.
     ///
@@ -145,6 +231,29 @@ impl Regex {
     /// # Returns
     ///
     /// Compiled regex or an error message.
+    #[cfg(windows)]
+    pub fn new(pattern: &str, flags: CompFlags) -> Result<Regex, String> {
+        if pattern.contains('\0') {
+            return Err(String::from("Regular expression contains NUL byte"));
+        }
+
+        let pattern = if flags.contains(CompFlags::EXTENDED) {
+            pattern.to_owned()
+        } else {
+            basic_posix_to_rust(pattern)?
+        };
+        let mut builder = regex::RegexBuilder::new(&pattern);
+        builder
+            .case_insensitive(flags.contains(CompFlags::IGNORE_CASE))
+            .multi_line(flags.contains(CompFlags::NEWLINE));
+
+        builder
+            .build()
+            .map(|regex| Regex { regex })
+            .map_err(|error| format!("Invalid regular expression: {error}"))
+    }
+
+    #[cfg(not(windows))]
     pub fn new(pattern: &str, flags: CompFlags) -> Result<Regex, String> {
         let pattern = CString::new(pattern)
             .map_err(|_| String::from("Regular expression contains NUL byte"))?;
@@ -185,6 +294,36 @@ impl Regex {
     ///   element of the vector is the text that regex as a whole matched. The rest of the elements
     ///   are pieces of text that were matched by parenthesized subexpressions.
     /// - `Err` with an error message.
+    #[cfg(windows)]
+    pub fn matches(
+        &self,
+        input: &str,
+        max_matches: usize,
+        flags: MatchFlags,
+    ) -> Result<Vec<Match>, String> {
+        let _ = flags;
+        if max_matches == 0 {
+            return Ok(Vec::new());
+        }
+
+        let Some(captures) = self.regex.captures(input) else {
+            return Ok(Vec::new());
+        };
+
+        let mut matches = Vec::new();
+        for index in 0..max_matches.min(captures.len()) {
+            let Some(found) = captures.get(index) else {
+                break;
+            };
+            matches.push(Match {
+                start_pos: found.start(),
+                end_pos: found.end(),
+            });
+        }
+        Ok(matches)
+    }
+
+    #[cfg(not(windows))]
     pub fn matches(
         &self,
         input: &str,
@@ -254,6 +393,7 @@ impl Regex {
     }
 }
 
+#[cfg(not(windows))]
 impl Drop for Regex {
     fn drop(&mut self) {
         unsafe {

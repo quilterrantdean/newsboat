@@ -3,9 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <iostream>
-#include <pwd.h>
 #include <sstream>
-#include <sys/types.h>
 
 #include "config.h"
 #include "configparser.h"
@@ -389,7 +387,7 @@ void ConfigContainer::handle_action(std::string_view action,
 
 	auto& cfgdata = entry->second;
 
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ConfigContainer::handle_action: action = %s, type = %u",
 		action,
 		static_cast<unsigned int>(cfgdata.type()));
@@ -479,7 +477,7 @@ nonstd::expected<void, std::string> ConfigContainer::set_configvalue(
 	const std::string& key,
 	const std::string& value)
 {
-	LOG(Level::DEBUG,
+	LOG(Level::DEBUG_,
 		"ConfigContainer::set_configvalue(%s, %s) called",
 		key,
 		value);

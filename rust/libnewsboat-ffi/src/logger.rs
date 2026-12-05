@@ -15,10 +15,10 @@ mod ffi {
     enum Level {
         USERERROR = 1,
         CRITICAL,
-        ERROR,
+        ERROR_,
         WARN,
         INFO,
-        DEBUG,
+        DEBUG_,
     }
 
     extern "Rust" {
@@ -35,10 +35,10 @@ fn ffi_level_to_log_level(level: ffi::Level) -> logger::Level {
     match level {
         ffi::Level::USERERROR => logger::Level::UserError,
         ffi::Level::CRITICAL => logger::Level::Critical,
-        ffi::Level::ERROR => logger::Level::Error,
+        ffi::Level::ERROR_ => logger::Level::Error,
         ffi::Level::WARN => logger::Level::Warn,
         ffi::Level::INFO => logger::Level::Info,
-        ffi::Level::DEBUG => logger::Level::Debug,
+        ffi::Level::DEBUG_ => logger::Level::Debug,
         _ => panic!("Unknown log level"),
     }
 }

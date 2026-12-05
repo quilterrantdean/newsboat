@@ -773,7 +773,7 @@ KeyMap::KeyMap(unsigned flags)
 	 * At startup, initialize the keymap with the default settings from the
 	 * list above.
 	 */
-	LOG(Level::DEBUG, "KeyMap::KeyMap: flags = %x", flags);
+	LOG(Level::DEBUG_, "KeyMap::KeyMap: flags = %x", flags);
 	for (const auto& op_desc : opdescs) {
 		if (!(op_desc.flags & (flags | KM_INTERNAL | KM_SYSKEYS))) {
 			continue;
@@ -947,7 +947,7 @@ std::vector<KeyMapDesc> KeyMap::get_keymap_descriptions(Dialog context)
 			}
 		}
 		if (!bound_to_key) {
-			LOG(Level::DEBUG,
+			LOG(Level::DEBUG_,
 				"KeyMap::get_keymap_descriptions: found unbound function: %s context = %s",
 				opdesc.opstr,
 				dialog_name(context));
@@ -963,7 +963,7 @@ void KeyMap::set_key(Operation op,
 	const KeyCombination& key,
 	std::variant<Dialog, AllDialogs> context)
 {
-	LOG(Level::DEBUG, "KeyMap::set_key(%d,%s) called", op, key.to_bindkey_string());
+	LOG(Level::DEBUG_, "KeyMap::set_key(%d,%s) called", op, key.to_bindkey_string());
 	if (std::holds_alternative<Dialog>(context)) {
 		apply_bindkey(context_keymaps[std::get<Dialog>(context)], key, op);
 	} else {
@@ -975,7 +975,7 @@ void KeyMap::set_key(Operation op,
 
 void KeyMap::unset_key(const KeyCombination& key, std::variant<Dialog, AllDialogs> context)
 {
-	LOG(Level::DEBUG, "KeyMap::unset_key(%s) called", key.to_bindkey_string());
+	LOG(Level::DEBUG_, "KeyMap::unset_key(%s) called", key.to_bindkey_string());
 	if (std::holds_alternative<Dialog>(context)) {
 		context_keymaps[std::get<Dialog>(context)].continuations.erase(key);
 	} else {
@@ -987,7 +987,7 @@ void KeyMap::unset_key(const KeyCombination& key, std::variant<Dialog, AllDialog
 
 void KeyMap::unset_all_keys(std::variant<Dialog, AllDialogs> context)
 {
-	LOG(Level::DEBUG, "KeyMap::unset_all_keys(%s) called",
+	LOG(Level::DEBUG_, "KeyMap::unset_all_keys(%s) called",
 		std::holds_alternative<Dialog>(context) ? dialog_name(std::get<Dialog>(context)) : "");
 	auto internal_ops_only = get_internal_operations();
 	if (std::holds_alternative<Dialog>(context)) {
@@ -1132,7 +1132,7 @@ void KeyMap::handle_action(std::string_view action, std::string_view params)
 	 * The keymap acts as ConfigActionHandler so that all the key-related
 	 * configuration is immediately handed to it.
 	 */
-	LOG(Level::DEBUG, "KeyMap::handle_action(%s, ...) called", action);
+	LOG(Level::DEBUG_, "KeyMap::handle_action(%s, ...) called", action);
 	if (action == "bind-key") {
 		const auto tokens = utils::tokenize_quoted(params);
 		if (tokens.size() < 2) {
@@ -1207,9 +1207,9 @@ void KeyMap::handle_action(std::string_view action, std::string_view params)
 			}
 		}
 		const auto key_sequence = KeyCombination::from_bind(std::string(binding.key_sequence));
-		LOG(Level::DEBUG, "New binding with key sequence:");
+		LOG(Level::DEBUG_, "New binding with key sequence:");
 		for (const auto& key : key_sequence) {
-			LOG(Level::DEBUG, "- %s (%s)", key.to_bind_string(), key.get_key());
+			LOG(Level::DEBUG_, "- %s (%s)", key.to_bind_string(), key.get_key());
 		}
 		const auto description = std::string(binding.description);
 		const auto cmds = convert_operations(binding.operations);
