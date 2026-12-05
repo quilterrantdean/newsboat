@@ -394,6 +394,15 @@ jobs:
             make -j2
             make install
             ls -l "$curl_prefix/lib" "$curl_prefix/include/curl" | head -n 40
+
+            # Record what the static libcurl can actually do.  "Unsupported
+            # protocol" on Windows XP means the TLS backend is missing, so this
+            # is the first thing to check when a user reports it.
+            protocols=$("$curl_prefix/bin/curl-config" --protocols | sort | tr '\n' ' ')
+            features=$("$curl_prefix/bin/curl-config" --features | sort | tr '\n' ' ')
+            handlers=$(nm -A "$curl_prefix/lib/libcurl.a" 2>/dev/null |
+              grep -o 'Curl_handler_[a-z0-9_]*' | sort -u | tr '\n' ' ')
+            echo "::notice title=libcurl capabilities::protocols=[${protocols}] features=[${features}] handlers=[${handlers}]"
           ) 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
