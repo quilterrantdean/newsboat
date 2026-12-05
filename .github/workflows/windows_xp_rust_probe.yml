@@ -702,6 +702,15 @@ jobs:
             'server that insists on TLS 1.2 or newer cannot be fetched from XP, and' \
             'modern certificate chains may fail to verify because the XP root store is' \
             'long out of date.' \
+            'If reloading a feed fails, the message comes straight from libcurl:' \
+            '  * "Unsupported protocol" means the URL does not start with http:// or' \
+            '    https://.  Browser copy-and-paste often yields feed://, rss:// or a' \
+            '    bare host name; none of those are protocols libcurl implements.' \
+            '  * "SSL connect error" / "SSL certificate problem" is the XP TLS 1.0' \
+            '    limit or the stale root store described above.' \
+            'To see what happened, run newsboat.exe -d C:\newsboat.log -l 6, press' \
+            'r to reload, quit, and look for the "parse_url" lines in the log.' \
+            '' \
             '' \
             'This build is experimental and has not been validated on a real Windows XP' \
             'installation.' \
