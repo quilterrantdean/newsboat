@@ -45,6 +45,7 @@ port.
 | `IsThreadAFiber` | reads the fiber data word the TEB already holds |
 | `GetProcessGroupAffinity`, `GetThreadGroupAffinity` | XP has a single processor group |
 | `GetHostNameW` | `gethostname` plus `MultiByteToWideChar` |
+| `GetTimeZoneInformationForYear` | the current XP time-zone rules, reported for every year |
 | `wcscpy_s`, `wcsncpy_s`, `mbstowcs_s`, `wcstombs_s`, `freopen_s` | the "secure" CRT only exists from msvcrt 8.0; reimplemented with the documented checks |
 | `GetTickCount64`, `InitializeCriticalSectionEx`, `GetDynamicTimeZoneInformation` | the XP-era functions with the same semantics |
 | SRW locks and condition variables | critical sections and counting semaphores |

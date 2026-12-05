@@ -569,6 +569,32 @@ PVOID shim_import_if_indextoname_undecorated __asm__("__imp_if_indextoname")
 PVOID shim_import_if_indextoname_bundled __asm__("_imp_if_indextoname")
 	= (PVOID)&if_indextoname;
 
+/*
+ * GetTimeZoneInformationForYear (Vista) resolves daylight-saving rules for a
+ * given year; XP has a per-time-zone rule set with no year parameter, so the
+ * current rules are reported for every year.
+ */
+BOOL WINAPI GetTimeZoneInformationForYear(USHORT year,
+	PDYNAMIC_TIME_ZONE_INFORMATION dynamic,
+	LPTIME_ZONE_INFORMATION information)
+{
+	(void)year;
+	(void)dynamic;
+
+	if (information == NULL) {
+		SetLastError(ERROR_INVALID_PARAMETER);
+		return FALSE;
+	}
+	return GetTimeZoneInformation(information) != TIME_ZONE_ID_INVALID;
+}
+
+PVOID shim_import_get_time_zone_information_for_year
+	__asm__("__imp__GetTimeZoneInformationForYear@12")
+		= (PVOID)&GetTimeZoneInformationForYear;
+PVOID shim_import_get_time_zone_information_for_year_undecorated
+	__asm__("__imp_GetTimeZoneInformationForYear")
+		= (PVOID)&GetTimeZoneInformationForYear;
+
 /* -------------------------------------------------------- file paths ----- */
 
 /*
