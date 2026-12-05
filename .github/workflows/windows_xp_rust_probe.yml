@@ -578,7 +578,7 @@ jobs:
           make -j2 \
             NEWSBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter -lrsspp $vendor_libs $system_libs" \
             PODBOAT_LIBS="$shim_object -lboat -lnewsboat -lfilter $vendor_libs $system_libs" \
-            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01" \
+            LDFLAGS="-L. -L$compat_dir -L$rust_lib_dir -static-libgcc -static-libstdc++ -Wl,--allow-multiple-definition -Wl,--subsystem,console:5.01 -Wl,-Map=newsboat.map" \
             newsboat podboat 2>&1 | tee "$log_file"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
@@ -681,12 +681,24 @@ jobs:
         run: |
           set +e
           # "Unsupported protocol" on XP is either a URL without a scheme or a
-          # missing TLS backend.  grep reads the binary itself, so this works
-          # without nm/strings being installed on the runner.
-          libcurl() { grep -ac "$1" newsboat.exe; }
-          handlers=$(grep -ao 'Curl_handler_[a-z0-9]*' newsboat.exe | sort -u | tr '\n' ' ')
-          echo "::notice title=TLS in newsboat.exe::curl_banner=[$(libcurl 'libcurl/8')] schannel=[$(libcurl 'schannel')] openssl=[$(libcurl 'OpenSSL')] unsupported=[$(libcurl 'Unsupported protocol')] handlers=[${handlers:-none}]"
-          ls -l newsboat.exe podboat.exe xp-curlprobe.exe 2>&1 | head -n 3
+          # missing TLS backend.  Compare the archive that was built with the
+          # binary that was linked: if the archive has a TLS backend and the
+          # binary does not, the link pulled in a different libcurl.
+          deps_dir="$(cygpath -u "$RUNNER_TEMP")/mingw32-deps"
+          archive=$(find "$deps_dir/curl-prefix" -name 'libcurl.a' 2>/dev/null | head -n 1)
+          echo "::notice title=curl archive::${archive:-missing}"
+          if [ -n "$archive" ]; then
+            echo "::notice title=curl archive contents::schannel_strings=[$(grep -ac schannel "$archive")] https_handler=[$(grep -ac 'Curl_handler_https' "$archive")] secur32=[$(grep -ac secur32 "$archive")]"
+          fi
+          config_header=$(find "$deps_dir" -path '*lib/curl_config.h' 2>/dev/null | head -n 1)
+          if [ -n "$config_header" ]; then
+            echo "::notice title=curl_config.h::$(grep -E '^#define (USE_SSL|USE_SCHANNEL|CURL_DISABLE_HTTP)' "$config_header" | tr '\n' ' ')"
+          fi
+          echo "::notice title=TLS in newsboat.exe::curl_banner=[$(grep -ac 'libcurl/8' newsboat.exe)] schannel=[$(grep -ac schannel newsboat.exe)] handlers=[$(grep -ao 'Curl_handler_[a-z0-9]*' newsboat.exe | sort -u | tr '\n' ' ')]"
+          if [ -f newsboat.map ]; then
+            echo "::notice title=linked curl objects::$(grep -o 'libcurl[^ (]*\.a([^)]*)' newsboat.map | sort -u | head -n 8 | tr '\n' ' ')"
+          fi
+          i686-w64-mingw32-objdump -p newsboat.exe | sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' | sort -u | tr '\n' ' '
 
 
       - name: Verify the application executable is x86 PE with the XP subsystem
