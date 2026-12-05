@@ -380,7 +380,7 @@ jobs:
             # MSYS2's MINGW32 toolchain only ships the unprefixed binutils, so
             # give OpenSSL the i686-w64-mingw32-ar it expects.
             mkdir -p "$deps_dir/bin"
-            for tool in ar ranlib nm strip dlltool objcopy; do
+            for tool in ar ranlib nm strip dlltool objcopy objdump windres ld as strings size; do
               if [ -x "/mingw32/bin/$tool.exe" ]; then
                 ln -sf "/mingw32/bin/$tool.exe" "$deps_dir/bin/i686-w64-mingw32-$tool.exe"
               fi
