@@ -596,26 +596,21 @@ jobs:
           set +e
           inventory="$(cygpath -u "$RUNNER_TEMP")/xp-import-inventory.txt"
           allowlist="$(cygpath -u "$GITHUB_WORKSPACE")/contrib/windows-xp-mingw32/xp-imports.allowlist.txt"
-          : > "$inventory"
-          for exe in newsboat.exe podboat.exe; do
-            objdump -p "$exe" |
-              awk '/DLL Name:/{ dll = tolower($3); next }
-                   dll != "" && match($0, /[A-Za-z_][A-Za-z0-9_@]*$/){
-                     symbol = substr($0, RSTART, RLENGTH);
-                     # objdump pads the thunk table with bare addresses that
-                     # look like hex-only "symbols"; they are not imports.
-                     if (symbol ~ /^[0-9a-fA-F]+$/) next;
-                     if (symbol !~ /^[A-Za-z_][A-Za-z0-9_@]*$/) next;
-                     print dll "!" symbol
-                   }' >> "$inventory"
-          done
+
+          python contrib/windows-xp-mingw32/pe-imports.py newsboat.exe podboat.exe > "$inventory"
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=XP import inventory::could not read the import tables"
+            cat "$inventory"
+            exit "$status"
+          fi
           sort -u -o "$inventory" "$inventory"
 
-          # A blacklist of post-XP APIs only catches the ones somebody already
+          # A blacklist of post-XP APIs only catches the names somebody already
           # thought of -- if_nametoindex slipped through exactly that way.  The
           # allowlist records every symbol the executables are known to import
-          # from a Windows DLL, so any new import (new toolchain, new crate,
-          # new dependency) fails the build until it is reviewed.
+          # from a Windows DLL, so any new import (new toolchain, new crate, new
+          # dependency) fails the build until it is reviewed.
           if [ ! -f "$allowlist" ]; then
             echo "::warning title=XP import allowlist::contrib/windows-xp-mingw32/xp-imports.allowlist.txt is missing, skipping the check"
           else
@@ -642,7 +637,7 @@ jobs:
                 for (i = start; i <= finish; i++) {
                   joined = joined (joined == "" ? "" : " ") entry[i];
                 }
-                printf "::notice title=XP import inventory %d-%d::%s\n", start, finish, joined;
+                printf "::notice title=XP import inventory %d-%d::%s\\n", start, finish, joined;
               }
             }' "$inventory"
 
